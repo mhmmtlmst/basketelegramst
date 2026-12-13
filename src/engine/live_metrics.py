@@ -1,6 +1,5 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-import math
 import re
 from typing import Any
 import requests
@@ -300,6 +299,22 @@ def _rest_adjustment(
     return 0.0, 0.0
 
 
+def _estimate_game_possessions(
+    home_pts: float,
+    away_pts: float,
+    est_game_pace: float,
+    prior_ppg: float,
+    prior_pace: float,
+    min_pace: float,
+    max_pace: float,
+) -> float:
+    total_pts = max(0.0, float(home_pts) + float(away_pts))
+    pts_per_poss_prior = max(prior_ppg * 2.0, 1.0) / max(prior_pace, 50.0)
+    implied_poss = total_pts / max(pts_per_poss_prior, 0.5)
+    blended_poss = (implied_poss * 0.45) + (est_game_pace * 0.55)
+    return max(min_pace, min(max_pace, blended_poss))
+
+
 def build_backtest_aligned_team_metrics(
     team_name: str,
     league: str,
@@ -331,7 +346,8 @@ def build_backtest_aligned_team_metrics(
     n15 = float(len(recent_15))
     base_ppg = sum(float(r["for_pts"] or 0.0) for r in recent_15) / n15
     base_oppg = sum(float(r["against_pts"] or 0.0) for r in recent_15) / n15
-    pace = sum(float(r["est_pace"] or cfg["prior_pace"]) for r in recent_15) / n15
+    raw_pace = sum(float(r["est_pace"] or cfg["prior_pace"]) for r in recent_15) / n15
+    pace = max(float(cfg["min_pace"]), min(float(cfg["max_pace"]), raw_pace))
 
     recent_5 = rows[-5:]
     n5 = float(len(recent_5))
@@ -407,8 +423,15 @@ def build_league_histories(
                 float(cfg["min_pace"]),
                 min(float(cfg["max_pace"]), (hm["pace"] + am["pace"]) * 0.5),
             )
-            total_pts = home_pts + away_pts
-            actual_poss = total_pts / max(est_game_pace * 2.0, 1.0) * est_game_pace
+            est_poss = _estimate_game_possessions(
+                home_pts=home_pts,
+                away_pts=away_pts,
+                est_game_pace=est_game_pace,
+                prior_ppg=float(cfg["prior_ppg"]),
+                prior_pace=float(cfg["prior_pace"]),
+                min_pace=float(cfg["min_pace"]),
+                max_pace=float(cfg["max_pace"]),
+            )
 
             team_hist[norm_team(home_name)].append(
                 {
@@ -416,7 +439,7 @@ def build_league_histories(
                     "against_pts": away_pts,
                     "h1_for": float(home_h1) if home_h1 is not None else None,
                     "h1_against": float(away_h1) if away_h1 is not None else None,
-                    "est_pace": actual_poss,
+                    "est_pace": est_poss,
                 }
             )
             team_hist[norm_team(away_name)].append(
@@ -425,7 +448,7 @@ def build_league_histories(
                     "against_pts": home_pts,
                     "h1_for": float(away_h1) if away_h1 is not None else None,
                     "h1_against": float(home_h1) if home_h1 is not None else None,
-                    "est_pace": actual_poss,
+                    "est_pace": est_poss,
                 }
             )
             last_dt_map[norm_team(home_name)] = game_dt
