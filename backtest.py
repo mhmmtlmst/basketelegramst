@@ -17,8 +17,10 @@ except Exception:
     _yaml = None
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Origin": "https://www.euroleaguebasketball.net",
+    "Referer": "https://www.euroleaguebasketball.net/",
 }
 
 DEFAULT_ODDS_BY_MARKET: dict[str, float] = {
@@ -55,6 +57,7 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
             "basketball/mens-euroleague/scoreboard",
             "basketball/euroleague/scoreboard",
             "basketball/fiba-euroleague/scoreboard",
+            "basketball/eurocup/scoreboard",
         ],
         "id_prefix": "EL_",
         "prior_ppg": 80.5,
@@ -112,29 +115,39 @@ def _parse_euroleague_official_games(
     start_dt_limit: datetime,
     seen_ids: set[str],
 ) -> list[dict[str, Any]]:
-    """EuroLeague resmi v2/v3 mac listesi uzerinden tamamlanmis maclari ceker."""
+    """EuroLeague resmi ucundan tamamlanmis maclari ceker ve tani bilgisi uretir."""
     games: list[dict[str, Any]] = []
     season_year = cutoff_dt.year if cutoff_dt.month >= 8 else cutoff_dt.year - 1
-    season_code = f"E{season_year}"
-    urls = [
-        f"https://api-live.euroleague.net/v2/competitions/E/seasons/{season_code}/games",
-        f"https://api-live.euroleague.net/v3/competitions/E/seasons/{season_code}/games",
-    ]
+    season_codes = [f"E{season_year}", f"E{season_year - 1}"]
+    urls: list[str] = []
+    for sc in season_codes:
+        urls.append(f"https://api-live.euroleague.net/v2/competitions/E/seasons/{sc}/games")
+        urls.append(f"https://api-live.euroleague.net/v3/competitions/E/seasons/{sc}/games")
+        urls.append(f"https://live.euroleague.net/api/Games?seasoncode={sc}")
 
     raw_games: list[dict[str, Any]] = []
+    last_err = ""
     for url in urls:
         try:
             resp = requests.get(url, headers=HEADERS, timeout=20)
             resp.raise_for_status()
             payload = resp.json()
-            if isinstance(payload, list):
+            if isinstance(payload, list) and payload:
                 raw_games = payload
                 break
-            if isinstance(payload, dict) and isinstance(payload.get("data"), list):
-                raw_games = payload["data"]
+            if isinstance(payload, dict):
+                for key in ("data", "games", "items"):
+                    if isinstance(payload.get(key), list) and payload[key]:
+                        raw_games = payload[key]
+                        break
+            if raw_games:
                 break
-        except Exception:
+        except Exception as exc:
+            last_err = f"{url.split('/')[2]}: {type(exc).__name__}"
             continue
+
+    if not raw_games and last_err:
+        print(f"[EL-DEBUG] Resmi kaynak bos/hatali ({last_err}).")
 
     for item in raw_games:
         if not isinstance(item, dict):
@@ -181,14 +194,10 @@ def _parse_euroleague_official_games(
         date_raw = str(item.get("date") or item.get("startDate") or item.get("utcDate") or "").strip()
         start_dt: datetime | None = None
         if date_raw:
-            for fmt_iso in [date_raw.replace("Z", "+00:00")]:
-                try:
-                    parsed = datetime.fromisoformat(fmt_iso)
-                    start_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-                    break
-                except Exception:
-                    pass
-            if start_dt is None:
+            try:
+                parsed = datetime.fromisoformat(date_raw.replace("Z", "+00:00"))
+                start_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+            except Exception:
                 for fmt in ("%b %d, %Y", "%d/%m/%Y", "%Y-%m-%d"):
                     try:
                         start_dt = datetime.strptime(date_raw[:12].strip(), fmt).replace(tzinfo=timezone.utc)
@@ -205,7 +214,7 @@ def _parse_euroleague_official_games(
         games.append(
             {
                 "league": "EUROLEAGUE",
-                "match_id": f"EL_{season_code}_{game_code}",
+                "match_id": f"EL_{game_code}",
                 "home_name": home_name,
                 "away_name": away_name,
                 "home_pts": home_pts,
@@ -231,6 +240,7 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
     sport_paths: list[str] = list(cfg.get("sport_paths") or [])
     id_prefix = cfg["id_prefix"]
     half_periods = int(cfg.get("half_periods", 2))
+    matched_path = ""
 
     for offset in range(days_back, 0, -1):
         day = (now_utc - timedelta(days=offset)).strftime("%Y%m%d")
@@ -244,6 +254,7 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                 evs = resp.json().get("events", [])
                 if isinstance(evs, list) and evs:
                     day_events = evs
+                    matched_path = sport_path
                     break
             except Exception:
                 continue
@@ -301,8 +312,10 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                 }
             )
 
-    if league == "EUROLEAGUE" and not games:
-        games.extend(_parse_euroleague_official_games(now_utc, start_limit, seen_ids))
+    if league == "EUROLEAGUE":
+        if not games:
+            games.extend(_parse_euroleague_official_games(now_utc, start_limit, seen_ids))
+        print(f"[EL-DEBUG] ESPN yol: {matched_path or 'yok'} | Toplam EL mac: {len(games)}")
 
     games.sort(key=lambda g: g["start_dt"])
     return games
@@ -414,13 +427,13 @@ def _qualifies_80_plus(item: dict[str, Any]) -> bool:
     if code == "HMS2":
         return edge >= 6.0 and prob >= 0.78
     if code == "MS2":
-        return edge >= 7.5 and prob >= 0.80
+        return edge >= 8.5 and prob >= 0.81
     if code == "MS1":
         return edge >= 11.5 and prob >= 0.84
     if code == "HIY2":
         return edge >= 4.5 and prob >= 0.80
     if code in {"IY1", "IY2", "HMS1", "HIY1"}:
-        return edge >= 7.0 and prob >= 0.85
+        return edge >= 7.5 and prob >= 0.86
     if code in {"ALT", "UST"}:
         return edge >= 8.0 and prob >= 0.81
     return False
@@ -568,7 +581,7 @@ def _evaluate_match_selections(
     non_80_sorted = sorted(
         [c for c in candidates if not _qualifies_80_plus(c)],
         key=lambda x: (
-            1 if x["selection_code"] in {"HMS2", "MS2", "HIY2"} else 0,
+            1 if x["selection_code"] in {"HMS2", "HIY2", "MS1"} else 0,
             float(x["model_prob"]),
             float(x["edge"]),
         ),
