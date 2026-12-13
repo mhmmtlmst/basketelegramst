@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import re
 from typing import Any
 import requests
@@ -84,7 +84,6 @@ def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> boo
         return total > float(line)
     if code == "ALT" and line is not None:
         return total < float(line)
-    # IY ve IY_MS tam mac skoru olmadan kesin ayristirilamadiginda final fark/sonuc yaklasimi
     if code == "IY1":
         return margin > 0
     if code == "IY2":
@@ -159,15 +158,25 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
         sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
         sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
 
-    won_count = 0
-    lost_count = 0
-    for sig in signals.values():
+    # match_id bazinda tekillestirerek ayni macin istatistikte birden fazla sayilmasini onle
+    latest_by_match: dict[str, dict[str, Any]] = {}
+    for sig_key, sig in signals.items():
+        m_key = str(sig.get("match_id") or sig_key.split("|", 1)[0])
         res = sig.get("tracking", {}).get("result")
-        if res == "WON":
-            won_count += 1
-        elif res == "LOST":
-            lost_count += 1
+        if res not in ("WON", "LOST"):
+            continue
 
+        prev = latest_by_match.get(m_key)
+        if prev is None:
+            latest_by_match[m_key] = sig
+        else:
+            prev_ts = str(prev.get("tracking", {}).get("settled_at_utc") or prev.get("last_sent_at_utc") or "")
+            curr_ts = str(sig.get("tracking", {}).get("settled_at_utc") or sig.get("last_sent_at_utc") or "")
+            if curr_ts >= prev_ts:
+                latest_by_match[m_key] = sig
+
+    won_count = sum(1 for s in latest_by_match.values() if s.get("tracking", {}).get("result") == "WON")
+    lost_count = sum(1 for s in latest_by_match.values() if s.get("tracking", {}).get("result") == "LOST")
     settled = won_count + lost_count
     win_rate = round((won_count / settled) * 100.0, 1) if settled > 0 else 0.0
 
