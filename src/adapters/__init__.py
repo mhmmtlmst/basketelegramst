@@ -1,1 +1,1 @@
-"""Data adapters for EuroLeague and NBA."""
+"""Live data and odds adapters."""

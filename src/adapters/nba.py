@@ -1,69 +1,180 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from src.schemas import MatchRecord, OddsQuote, TeamMetrics, TeamState
+import requests
+
+from src.adapters.odds_provider import extract_quotes_for_match, fetch_odds_events
+from src.schemas import MatchRecord, TeamMetrics, TeamState
 from src.window_filter import classify_match_window
+
+NBA_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "Referer": "https://www.nba.com/",
+    "Origin": "https://www.nba.com",
+    "Accept": "application/json, text/plain, */*",
+}
+
+
+def _current_nba_season(now_utc: datetime) -> str:
+    year = now_utc.year
+    if now_utc.month >= 10:
+        return f"{year}-{str(year + 1)[-2:]}"
+    return f"{year - 1}-{str(year)[-2:]}"
+
+
+def _fetch_nba_team_stats(season: str) -> dict[int, TeamMetrics]:
+    try:
+        from nba_api.stats.endpoints import leaguedashteamstats
+
+        adv = leaguedashteamstats.LeagueDashTeamStats(
+            season=season,
+            measure_type_detailed_defense="Advanced",
+            per_mode_detailed="PerGame",
+            timeout=25,
+        ).get_normalized_dict()["LeagueDashTeamStats"]
+
+        ff = leaguedashteamstats.LeagueDashTeamStats(
+            season=season,
+            measure_type_detailed_defense="Four Factors",
+            per_mode_detailed="PerGame",
+            timeout=25,
+        ).get_normalized_dict()["LeagueDashTeamStats"]
+
+        fh = leaguedashteamstats.LeagueDashTeamStats(
+            season=season,
+            measure_type_detailed_defense="Advanced",
+            game_segment_detailed_defense="First Half",
+            per_mode_detailed="PerGame",
+            timeout=25,
+        ).get_normalized_dict()["LeagueDashTeamStats"]
+
+        ff_map = {row["TEAM_ID"]: row for row in ff}
+        fh_map = {row["TEAM_ID"]: row for row in fh}
+
+        metrics_by_id: dict[int, TeamMetrics] = {}
+        for row in adv:
+            tid = int(row["TEAM_ID"])
+            ff_row = ff_map.get(tid, {})
+            fh_row = fh_map.get(tid, {})
+            metrics_by_id[tid] = TeamMetrics(
+                pace=float(row.get("PACE") or 98.0),
+                ortg=float(row.get("OFF_RATING") or 112.0),
+                drtg=float(row.get("DEF_RATING") or 112.0),
+                efg_pct=float(ff_row.get("EFG_PCT") or row.get("EFG_PCT") or 0.54),
+                tov_pct=float(ff_row.get("TM_TOV_PCT") or row.get("TM_TOV_PCT") or 0.13),
+                orb_pct=float(ff_row.get("OREB_PCT") or row.get("OREB_PCT") or 0.27),
+                drb_pct=float(row.get("DREB_PCT") or 0.72),
+                ft_rate=float(ff_row.get("FTA_RATE") or 0.24),
+                first_half_net_rtg=float(fh_row.get("NET_RATING") or row.get("NET_RATING") or 0.0),
+            )
+        return metrics_by_id
+    except Exception as exc:
+        print(f"[NBA] Takim istatistikleri cekilemedi: {exc}")
+        return {}
+
+
+def _fetch_nba_schedule_games() -> list[dict]:
+    url = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
+    try:
+        resp = requests.get(url, headers=NBA_HEADERS, timeout=25)
+        resp.raise_for_status()
+        data = resp.json()
+        games = []
+        for gd in data.get("leagueSchedule", {}).get("gameDates", []):
+            games.extend(gd.get("games", []))
+        return games
+    except Exception as exc:
+        print(f"[NBA] Fikstur cekilemedi: {exc}")
+        return []
 
 
 def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
-    sample_kickoff = (now_utc + timedelta(hours=18)).astimezone(timezone.utc)
-    win = classify_match_window(sample_kickoff, now_utc, tz_name)
-    if win is None:
+    season = _current_nba_season(now_utc)
+    team_metrics = _fetch_nba_team_stats(season)
+    if not team_metrics:
         return []
 
-    local_str = sample_kickoff.astimezone(ZoneInfo(tz_name)).strftime("%Y-%m-%d %H:%M")
-    return [
-        MatchRecord(
-            match_id=f"NBA_{sample_kickoff.strftime('%Y%m%d')}_001",
-            league="NBA",
-            start_time_utc=sample_kickoff.isoformat(),
-            kickoff_local=local_str,
-            target_window=win,
-            regulation_minutes=48,
-            home_team=TeamState(
-                team_id="NBA_BOS",
-                name="Boston Celtics",
-                side="1",
-                rest_days=2,
-                is_back_to_back=False,
-                travel_km=0.0,
-                lineup_confirmed=True,
-                metrics=TeamMetrics(
-                    pace=99.2,
-                    ortg=118.4,
-                    drtg=110.2,
-                    efg_pct=0.565,
-                    tov_pct=0.118,
-                    orb_pct=0.275,
-                    ft_rate=0.235,
-                    first_half_net_rtg=6.4,
+    games = _fetch_nba_schedule_games()
+    if not games:
+        return []
+
+    odds_events = fetch_odds_events("basketball_nba")
+
+    # Son oynanan mac tarihinden dinlenme gunu / B2B hesabi
+    last_played_by_team: dict[int, datetime] = {}
+    parsed_games: list[tuple[datetime, dict]] = []
+    for g in games:
+        dt_str = g.get("gameDateTimeUTC")
+        if not dt_str:
+            continue
+        try:
+            g_dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
+            parsed_games.append((g_dt, g))
+        except Exception:
+            continue
+
+    parsed_games.sort(key=lambda x: x[0])
+
+    records: list[MatchRecord] = []
+    for g_dt, g in parsed_games:
+        home_info = g.get("homeTeam", {})
+        away_info = g.get("awayTeam", {})
+        h_id = int(home_info.get("teamId") or 0)
+        a_id = int(away_info.get("teamId") or 0)
+
+        if g_dt <= now_utc:
+            if h_id:
+                last_played_by_team[h_id] = g_dt
+            if a_id:
+                last_played_by_team[a_id] = g_dt
+            continue
+
+        win = classify_match_window(g_dt, now_utc, tz_name)
+        if win is None:
+            continue
+
+        if h_id not in team_metrics or a_id not in team_metrics:
+            continue
+
+        home_name = f"{home_info.get('teamCity', '')} {home_info.get('teamName', '')}".strip()
+        away_name = f"{away_info.get('teamCity', '')} {away_info.get('teamName', '')}".strip()
+
+        quotes = extract_quotes_for_match(odds_events, home_name, away_name, g_dt)
+        if not quotes:
+            continue
+
+        h_rest = max(0, (g_dt.date() - last_played_by_team[h_id].date()).days - 1) if h_id in last_played_by_team else 2
+        a_rest = max(0, (g_dt.date() - last_played_by_team[a_id].date()).days - 1) if a_id in last_played_by_team else 2
+
+        local_str = g_dt.astimezone(ZoneInfo(tz_name)).strftime("%Y-%m-%d %H:%M")
+        records.append(
+            MatchRecord(
+                match_id=f"NBA_{g.get('gameId', g_dt.strftime('%Y%m%d%H%M'))}",
+                league="NBA",
+                season=season,
+                start_time_utc=g_dt.isoformat(),
+                kickoff_local=local_str,
+                target_window=win,
+                regulation_minutes=48,
+                home_team=TeamState(
+                    team_id=f"NBA_{h_id}",
+                    name=home_name,
+                    side="1",
+                    rest_days=h_rest,
+                    is_back_to_back=(h_rest == 0),
+                    lineup_confirmed=True,
+                    metrics=team_metrics[h_id],
                 ),
-            ),
-            away_team=TeamState(
-                team_id="NBA_NYK",
-                name="New York Knicks",
-                side="2",
-                rest_days=1,
-                is_back_to_back=True,
-                travel_km=340.0,
-                lineup_confirmed=True,
-                metrics=TeamMetrics(
-                    pace=97.6,
-                    ortg=115.1,
-                    drtg=112.8,
-                    efg_pct=0.542,
-                    tov_pct=0.125,
-                    orb_pct=0.290,
-                    ft_rate=0.255,
-                    first_half_net_rtg=1.5,
+                away_team=TeamState(
+                    team_id=f"NBA_{a_id}",
+                    name=away_name,
+                    side="2",
+                    rest_days=a_rest,
+                    is_back_to_back=(a_rest == 0),
+                    lineup_confirmed=True,
+                    metrics=team_metrics[a_id],
                 ),
-            ),
-            quotes=[
-                OddsQuote(selection_code="HMS1", line=-5.5, odds=1.91),
-                OddsQuote(selection_code="HMS2", line=5.5, odds=1.93),
-                OddsQuote(selection_code="ALT", line=224.5, odds=1.90),
-                OddsQuote(selection_code="UST", line=224.5, odds=1.90),
-                OddsQuote(selection_code="IY1", odds=1.55),
-                OddsQuote(selection_code="IY_MS_1_1", odds=2.15),
-            ],
+                quotes=quotes,
+            )
         )
-    ]
+
+    return records
