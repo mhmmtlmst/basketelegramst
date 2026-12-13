@@ -159,7 +159,7 @@ def _parse_single_date_str(raw_val: Any) -> datetime | None:
     if raw_val is None:
         return None
     s = str(raw_val).strip()
-    if not s:
+    if not s or s.isdigit():
         return None
 
     iso_candidate = s.replace("Z", "+00:00")
@@ -169,7 +169,6 @@ def _parse_single_date_str(raw_val: Any) -> datetime | None:
     except Exception:
         pass
 
-    # Tarih kismini yakala (ornegin 'Dec 12, 2026', '12/12/2026', '2026-12-12')
     m_iso = re.search(r"(\d{4}-\d{2}-\d{2})", s)
     if m_iso:
         try:
@@ -199,10 +198,26 @@ def _parse_single_date_str(raw_val: Any) -> datetime | None:
 
 
 def _parse_el_datetime(item: dict[str, Any]) -> datetime | None:
-    for key in ("date", "startDate", "utcDate", "gamedate", "gameDate", "startTime", "time"):
+    priority_keys = (
+        "date",
+        "startDate",
+        "utcDate",
+        "gamedate",
+        "gameDate",
+        "startTime",
+        "time",
+        "gameTime",
+    )
+    for key in priority_keys:
         dt = _parse_single_date_str(item.get(key))
         if dt is not None:
             return dt
+
+    for key, val in item.items():
+        if isinstance(val, str) and ("date" in key.lower() or "time" in key.lower()):
+            dt = _parse_single_date_str(val)
+            if dt is not None:
+                return dt
     return None
 
 
@@ -253,6 +268,7 @@ def _parse_euroleague_official_games(
     played_count = 0
     in_range_count = 0
     sample_dates: list[str] = []
+    parsed_dts: list[datetime] = []
 
     for item in raw_games:
         played = item.get("played")
@@ -274,11 +290,13 @@ def _parse_euroleague_official_games(
             continue
 
         start_dt = _parse_el_datetime(item)
-        if len(sample_dates) < 3:
-            sample_dates.append(f"raw={item.get('date') or item.get('startDate')}->dt={start_dt}")
+        if len(sample_dates) < 2:
+            interesting = {k: v for k, v in item.items() if isinstance(v, (str, int, float, bool))}
+            sample_dates.append(f"dt={start_dt}|keys={list(interesting.keys())[:10]}|sample={dict(list(interesting.items())[:5])}")
 
         if start_dt is None:
             continue
+        parsed_dts.append(start_dt)
 
         if not (start_dt_limit <= start_dt <= cutoff_dt):
             continue
@@ -299,10 +317,13 @@ def _parse_euroleague_official_games(
             }
         )
 
-    extra = f" | OrnekTarih: {sample_dates}" if in_range_count == 0 and sample_dates else ""
+    minmax_info = ""
+    if parsed_dts:
+        minmax_info = f" | MinDt: {min(parsed_dts).date()} MaxDt: {max(parsed_dts).date()} Limit: {start_dt_limit.date()}..{cutoff_dt.date()}"
+    extra = f" | Ornek: {sample_dates}" if in_range_count == 0 and sample_dates else ""
     print(
         f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
-        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{extra}"
+        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{minmax_info}{extra}"
     )
     return games
 
