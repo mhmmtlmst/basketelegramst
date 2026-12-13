@@ -17,7 +17,14 @@ def format_signal_message(
     )
     lines = [header]
     for sel in selections:
-        line_str = f" ({sel['line']:+g})" if sel.get("line") is not None else ""
+        line_val = sel.get("line")
+        if line_val is None:
+            line_str = ""
+        elif sel["selection_code"] in ("ALT", "UST"):
+            line_str = f" ({line_val:g})"
+        else:
+            line_str = f" ({line_val:+g})"
+
         lines.append(
             f"• <b>{sel['selection_code']}{line_str}</b> @ <code>{sel['odds']:.2f}</code> "
             f"| Puan: <b>{sel['score']}/100</b> | EV: <code>{sel['expected_value']*100:+.1f}%</code> "
