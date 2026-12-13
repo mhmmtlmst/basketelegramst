@@ -5,7 +5,7 @@ import math
 @dataclass
 class TeamInput:
     name: str
-    side: str  # "1" veya "2"
+    side: str
     pace: float
     ortg: float
     drtg: float
@@ -61,8 +61,8 @@ def build_projection(
     scale_factor = regulation_minutes / 48.0 if regulation_minutes == 48 else 0.85
     expected_margin_home = ((home_net - away_net) / 100.0) * expected_pace * scale_factor
 
-    efficiency_factor = ((home.ortg + away.drtg + away.ortg + home.drtg) / 4.0) / 112.0
-    expected_total_points = expected_pace * efficiency_factor * (2.0 if regulation_minutes == 48 else 2.15)
+    avg_off_def = (home.ortg + away.drtg + away.ortg + home.drtg) / 4.0
+    expected_total_points = expected_pace * (avg_off_def / 100.0) * 2.0
 
     fh_margin_diff = ((home.first_half_net_rtg - away.first_half_net_rtg) / 100.0) * (expected_pace * 0.48)
     expected_first_half_margin_home = 0.5 * expected_margin_home + 0.5 * fh_margin_diff
