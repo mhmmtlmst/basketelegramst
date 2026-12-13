@@ -1,15 +1,20 @@
 from datetime import datetime, timezone
+import re
+import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 import requests
 
-from src.adapters.odds_provider import extract_quotes_for_match, fetch_odds_events
 from src.schemas import MatchRecord, TeamMetrics, TeamState
 from src.window_filter import classify_match_window
 
-EL_CANDIDATE_BASES = [
-    "https://api-live.euroleague.net/v2/competitions/E",
-    "https://api-live.euroleague.net/v1/competitions/E",
-]
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "*/*",
+}
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def _default_el_metrics() -> TeamMetrics:
@@ -17,200 +22,155 @@ def _default_el_metrics() -> TeamMetrics:
         pace=71.0,
         ortg=112.0,
         drtg=111.5,
-        efg_pct=0.525,
-        tov_pct=0.145,
-        orb_pct=0.285,
-        drb_pct=0.715,
-        ft_rate=0.24,
         first_half_net_rtg=0.0,
     )
 
 
-def _resolve_season_and_base() -> tuple[str, str]:
-    for base in EL_CANDIDATE_BASES:
+def _candidate_el_seasons(now_utc: datetime) -> list[str]:
+    y = now_utc.year
+    # Ornegin Aralik 2026 -> E2026 ve E2025 denenir
+    if now_utc.month >= 9:
+        return [f"E{y}", f"E{y - 1}"]
+    return [f"E{y - 1}", f"E{y}"]
+
+
+def _fetch_el_xml_schedule_and_metrics(season_code: str) -> tuple[list[dict], dict[str, TeamMetrics]]:
+    """EuroLeague resmi XML fikstur kaynagindan oynanmis maclardan takim gucunu ve gelecek fiksturu cikarir."""
+    url = f"https://api-live.euroleague.net/v1/schedules?seasonCode={season_code}"
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=25)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.text)
+    except Exception as exc:
+        print(f"[EUROLEAGUE] XML fikstur ({season_code}) hatasi: {exc}")
+        return [], {}
+
+    items = root.findall(".//item")
+    if not items:
+        return [], {}
+
+    team_pf: dict[str, list[float]] = {}
+    team_pa: dict[str, list[float]] = {}
+    games: list[dict] = []
+
+    for it in items:
+        date_txt = (it.findtext("date") or "").strip()
+        time_txt = (it.findtext("startime") or it.findtext("time") or "20:00").strip()
+        h_name = (it.findtext("hometeam") or "").strip()
+        a_name = (it.findtext("awayteam") or "").strip()
+        h_code = (it.findtext("homecode") or _norm(h_name)).strip().upper()
+        a_code = (it.findtext("awaycode") or _norm(a_name)).strip().upper()
+        g_code = (it.findtext("gamecode") or "").strip()
+        played = (it.findtext("played") or "").strip().lower() == "true"
+
+        h_score_txt = (it.findtext("homescore") or "").strip()
+        a_score_txt = (it.findtext("awayscore") or "").strip()
+        if played and h_score_txt.isdigit() and a_score_txt.isdigit():
+            hs, as_ = float(h_score_txt), float(a_score_txt)
+            team_pf.setdefault(h_code, []).append(hs)
+            team_pa.setdefault(h_code, []).append(as_)
+            team_pf.setdefault(a_code, []).append(as_)
+            team_pa.setdefault(a_code, []).append(hs)
+
+        games.append(
+            {
+                "date": date_txt,
+                "time": time_txt,
+                "home_name": h_name,
+                "away_name": a_name,
+                "home_code": h_code,
+                "away_code": a_code,
+                "game_code": g_code,
+                "played": played,
+            }
+        )
+
+    metrics_map: dict[str, TeamMetrics] = {}
+    pace = 71.0
+    for code, pf_list in team_pf.items():
+        pa_list = team_pa.get(code, pf_list)
+        avg_pf = sum(pf_list) / len(pf_list)
+        avg_pa = sum(pa_list) / len(pa_list)
+        ortg = (avg_pf / pace) * 100.0
+        drtg = (avg_pa / pace) * 100.0
+        metrics_map[code] = TeamMetrics(
+            pace=pace,
+            ortg=round(ortg, 2),
+            drtg=round(drtg, 2),
+            first_half_net_rtg=round((ortg - drtg) * 0.85, 2),
+        )
+
+    print(f"[EUROLEAGUE] {season_code} XML kaynagindan {len(games)} mac, {len(metrics_map)} takim profili cikarildi.")
+    return games, metrics_map
+
+
+def _parse_el_datetime(date_str: str, time_str: str) -> datetime | None:
+    # Ornek formatlar: "Dec 14, 2026" + "20:30" veya ISO
+    raw = f"{date_str} {time_str}".strip()
+    for fmt in ("%b %d, %Y %H:%M", "%d %b %Y %H:%M", "%Y-%m-%d %H:%M"):
         try:
-            resp = requests.get(f"{base}/seasons", timeout=20)
-            if resp.status_code == 404:
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            items = data.get("data", data) if isinstance(data, dict) else data
-            if isinstance(items, list):
-                codes = [str(it.get("code") or it.get("seasonCode") or "").strip() for it in items]
-                codes = [c for c in codes if c]
-                if codes:
-                    return sorted(codes)[-1], base
-        except Exception as exc:
-            print(f"[EUROLEAGUE] {base}/seasons kontrol hatasi: {exc}")
-    return "E2026", EL_CANDIDATE_BASES[0]
-
-
-def _fetch_el_team_metrics(base_url: str, season_code: str) -> dict[str, TeamMetrics]:
-    candidate_paths = [
-        f"{base_url}/seasons/{season_code}/stats/teams/traditional",
-        f"{base_url}/seasons/{season_code}/teams/stats",
-        f"{base_url}/seasons/{season_code}/standings",
-    ]
-    for url in candidate_paths:
-        try:
-            resp = requests.get(url, params={"perMode": "PerGame"}, timeout=20)
-            if resp.status_code == 404:
-                continue
-            resp.raise_for_status()
-            payload = resp.json()
-            rows = (
-                payload.get("teams")
-                or payload.get("data")
-                or payload.get("standings")
-                or (payload if isinstance(payload, list) else [])
-            )
-            if not isinstance(rows, list) or not rows:
-                continue
-
-            metrics_map: dict[str, TeamMetrics] = {}
-            for r in rows:
-                team_obj = r.get("team", {}) if isinstance(r.get("team"), dict) else {}
-                tcode = str(
-                    team_obj.get("code")
-                    or r.get("teamCode")
-                    or r.get("code")
-                    or team_obj.get("name")
-                    or ""
-                ).strip()
-                if not tcode:
-                    continue
-
-                pts = float(r.get("pointsScored") or r.get("pts") or r.get("ptsFor") or 80.0)
-                pts_against = float(r.get("pointsAgainst") or r.get("oppPts") or r.get("ptsAgainst") or 79.0)
-                fga = float(r.get("fieldGoalsAttemptedTotal") or r.get("fga") or 60.0)
-                fgm = float(r.get("fieldGoalsMadeTotal") or r.get("fgm") or 29.0)
-                fg3m = float(r.get("fieldGoalsMade3") or r.get("fg3m") or 9.0)
-                fta = float(r.get("freeThrowsAttempted") or r.get("fta") or 18.0)
-                orb = float(r.get("offensiveRebounds") or r.get("orb") or 10.0)
-                drb = float(r.get("defensiveRebounds") or r.get("drb") or 24.0)
-                tov = float(r.get("turnovers") or r.get("tov") or 12.0)
-
-                poss = max(58.0, fga - orb + tov + 0.44 * fta)
-                ortg = (pts / poss) * 100.0
-                drtg = (pts_against / poss) * 100.0
-                efg = (fgm + 0.5 * fg3m) / max(1.0, fga)
-                tov_pct = tov / poss
-                orb_pct = orb / max(1.0, orb + drb)
-                ft_rate = fta / max(1.0, fga)
-
-                metrics_map[tcode.upper()] = TeamMetrics(
-                    pace=round(poss, 2),
-                    ortg=round(ortg, 2),
-                    drtg=round(drtg, 2),
-                    efg_pct=round(efg, 4),
-                    tov_pct=round(tov_pct, 4),
-                    orb_pct=round(orb_pct, 4),
-                    drb_pct=round(1.0 - orb_pct, 4),
-                    ft_rate=round(ft_rate, 4),
-                    first_half_net_rtg=round((ortg - drtg) * 0.85, 2),
-                )
-            if metrics_map:
-                print(f"[EUROLEAGUE] {len(metrics_map)} takim istatistigi alindi ({url}).")
-                return metrics_map
-        except Exception as exc:
-            print(f"[EUROLEAGUE] {url} hata: {exc}")
-
-    print("[EUROLEAGUE] Uygun istatistik ucu bulunamadi, varsayilan metriklerle devam edilecek.")
-    return {}
-
-
-def _fetch_el_games(base_url: str, season_code: str) -> list[dict]:
-    candidate_urls = [
-        f"{base_url}/seasons/{season_code}/games",
-        f"{base_url}/seasons/{season_code}/schedules",
-    ]
-    for url in candidate_urls:
-        try:
-            resp = requests.get(url, timeout=20)
-            if resp.status_code == 404:
-                continue
-            resp.raise_for_status()
-            payload = resp.json()
-            rows = payload.get("data") or payload.get("games") or (payload if isinstance(payload, list) else [])
-            if isinstance(rows, list) and rows:
-                return rows
-        except Exception as exc:
-            print(f"[EUROLEAGUE] {url} fikstur hatasi: {exc}")
-    return []
+            dt_cet = datetime.strptime(raw, fmt).replace(tzinfo=ZoneInfo("Europe/Berlin"))
+            return dt_cet.astimezone(timezone.utc)
+        except Exception:
+            continue
+    try:
+        dt = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
 
 
 def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
-    season_code, base_url = _resolve_season_and_base()
-    team_metrics = _fetch_el_team_metrics(base_url, season_code)
-    games = _fetch_el_games(base_url, season_code)
-    odds_events = fetch_odds_events("basketball_euroleague")
-
+    local_tz = ZoneInfo(tz_name)
     records: list[MatchRecord] = []
 
-    for g in games:
-        dt_str = g.get("date") or g.get("utcDate") or g.get("startDate")
-        if not dt_str:
-            continue
-        try:
-            g_dt = datetime.fromisoformat(str(dt_str).replace("Z", "+00:00"))
-            if g_dt.tzinfo is None:
-                g_dt = g_dt.replace(tzinfo=timezone.utc)
-        except Exception:
+    for season_code in _candidate_el_seasons(now_utc):
+        games, team_metrics = _fetch_el_xml_schedule_and_metrics(season_code)
+        if not games:
             continue
 
-        win = classify_match_window(g_dt, now_utc, tz_name)
-        if win is None:
-            continue
+        for g in games:
+            if g["played"]:
+                continue
+            g_dt = _parse_el_datetime(g["date"], g["time"])
+            if g_dt is None:
+                continue
 
-        local_obj = g.get("local", {}) if isinstance(g.get("local"), dict) else {}
-        road_obj = g.get("road", {}) if isinstance(g.get("road"), dict) else {}
-        local_team = local_obj.get("club", local_obj) if isinstance(local_obj.get("club"), dict) else (g.get("home") or local_obj)
-        road_team = road_obj.get("club", road_obj) if isinstance(road_obj.get("club"), dict) else (g.get("away") or road_obj)
+            win = classify_match_window(g_dt, now_utc, tz_name)
+            if win is None:
+                continue
 
-        h_code = str(local_team.get("code") or local_team.get("tCode") or "").strip().upper()
-        a_code = str(road_team.get("code") or road_team.get("tCode") or "").strip().upper()
-        home_name = str(local_team.get("name") or local_team.get("tvCode") or h_code).strip()
-        away_name = str(road_team.get("name") or road_team.get("tvCode") or a_code).strip()
+            h_code = g["home_code"]
+            a_code = g["away_code"]
+            h_metrics = team_metrics.get(h_code) or _default_el_metrics()
+            a_metrics = team_metrics.get(a_code) or _default_el_metrics()
 
-        h_metrics = team_metrics.get(h_code) or team_metrics.get(home_name.upper()) or _default_el_metrics()
-        a_metrics = team_metrics.get(a_code) or team_metrics.get(away_name.upper()) or _default_el_metrics()
-
-        quotes = extract_quotes_for_match(odds_events, home_name, away_name, g_dt)
-        if not quotes:
-            continue
-
-        local_str = g_dt.astimezone(ZoneInfo(tz_name)).strftime("%Y-%m-%d %H:%M")
-        game_code = g.get("gameCode") or g.get("code") or g_dt.strftime("%Y%m%d%H%M")
-        records.append(
-            MatchRecord(
-                match_id=f"EL_{season_code}_{game_code}",
-                league="EUROLEAGUE",
-                season=season_code,
-                start_time_utc=g_dt.isoformat(),
-                kickoff_local=local_str,
-                target_window=win,
-                regulation_minutes=40,
-                home_team=TeamState(
-                    team_id=f"EL_{h_code}",
-                    name=home_name,
-                    side="1",
-                    rest_days=2,
-                    is_back_to_back=False,
-                    lineup_confirmed=True,
-                    metrics=h_metrics,
-                ),
-                away_team=TeamState(
-                    team_id=f"EL_{a_code}",
-                    name=away_name,
-                    side="2",
-                    rest_days=2,
-                    is_back_to_back=False,
-                    lineup_confirmed=True,
-                    metrics=a_metrics,
-                ),
-                quotes=quotes,
+            local_str = g_dt.astimezone(local_tz).strftime("%Y-%m-%d %H:%M")
+            records.append(
+                MatchRecord(
+                    match_id=f"EL_{season_code}_{g['game_code'] or g_dt.strftime('%Y%m%d%H%M')}",
+                    league="EUROLEAGUE",
+                    season=season_code,
+                    start_time_utc=g_dt.isoformat(),
+                    kickoff_local=local_str,
+                    target_window=win,
+                    regulation_minutes=40,
+                    home_team=TeamState(
+                        team_id=f"EL_{h_code}",
+                        name=g["home_name"] or h_code,
+                        side="1",
+                        metrics=h_metrics,
+                    ),
+                    away_team=TeamState(
+                        team_id=f"EL_{a_code}",
+                        name=g["away_name"] or a_code,
+                        side="2",
+                        metrics=a_metrics,
+                    ),
+                )
             )
-        )
+        if records:
+            break
 
-    print(f"[EUROLEAGUE] Eslesen mac sayisi: {len(records)}")
+    print(f"[EUROLEAGUE] Analize hazir mac sayisi: {len(records)}")
     return records
