@@ -10,11 +10,13 @@ leagues:
     min_score: 72
     min_ev: 0.03
     max_signals_per_match: 2
+    odds_sport_key: "basketball_euroleague"
   NBA:
     regulation_minutes: 48
     min_score: 75
     min_ev: 0.035
     max_signals_per_match: 2
+    odds_sport_key: "basketball_nba"
 
 bankroll:
   total_cash: 30000.0
