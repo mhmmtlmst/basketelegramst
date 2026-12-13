@@ -102,14 +102,12 @@ def run() -> None:
     state = load_state("data/signals_state.json")
 
     bankroll_cfg = cfg.get("bankroll", {})
-    total_cash = float(bankroll_cfg.get("total_cash", 30000.0))
     base_stake_pct = float(bankroll_cfg.get("base_stake_pct", 0.02))
-    stake_try = round(total_cash * base_stake_pct, 2)
+    stake_pct_display = round(base_stake_pct * 100.0, 2)
 
     stats = settle_signals_and_update_stats(
         state,
         now_utc,
-        total_cash=total_cash,
         base_stake_pct=base_stake_pct,
     )
     bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
@@ -159,8 +157,9 @@ def run() -> None:
         sig_key = f"{match.match_id}|{'_'.join(s.selection_code for s in picked)}"
         sel_dicts = [s.__dict__ for s in picked]
         existing = state["signals"].get(sig_key, {})
+        should_send = _should_send_signal(existing, sel_dicts)
 
-        if _should_send_signal(existing, sel_dicts):
+        if should_send:
             match_info = {
                 "league": match.league,
                 "target_window": match.target_window,
@@ -174,9 +173,8 @@ def run() -> None:
             msg_text = format_signal_message(
                 match_info,
                 sel_dicts,
-                stake_try,
                 stats,
-                stake_pct=base_stake_pct * 100.0,
+                stake_pct=stake_pct_display,
             )
             if bot_token and chat_id:
                 send_signal_message(bot_token, chat_id, msg_text)
@@ -189,8 +187,7 @@ def run() -> None:
 
         tracking_data = {
             "result": preserved_result,
-            "stake_try": stake_try,
-            "stake_pct": round(base_stake_pct * 100.0, 2),
+            "stake_pct": stake_pct_display,
         }
         for extra_key in ("settled_at_utc", "final_score", "bankroll_delta_pct"):
             if extra_key in existing_tracking:
@@ -204,7 +201,7 @@ def run() -> None:
             "start_time_utc": match.start_time_utc,
             "target_window": match.target_window,
             "created_at_utc": existing.get("created_at_utc") or now_utc.isoformat(),
-            "last_sent_at_utc": existing.get("last_sent_at_utc") if not _should_send_signal(existing, sel_dicts) else now_utc.isoformat(),
+            "last_sent_at_utc": now_utc.isoformat() if should_send else existing.get("last_sent_at_utc"),
             "selections": sel_dicts,
             "tracking": tracking_data,
         }
