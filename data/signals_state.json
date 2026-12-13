@@ -1,6 +1,6 @@
 {
   "bot_name": "basketelegramst",
-  "last_run_utc": "2026-12-13T22:39:00.875149+00:00",
+  "last_run_utc": "2026-12-13T22:57:54.479543+00:00",
   "signals": {
     "NBA_401910098|IY2_MS2": {
       "match_id": "NBA_401910098",
@@ -157,7 +157,7 @@
       "start_time_utc": "2026-12-15T17:15:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -182,7 +182,7 @@
       "start_time_utc": "2026-12-15T19:45:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -207,7 +207,7 @@
       "start_time_utc": "2026-12-15T19:45:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -232,7 +232,7 @@
       "start_time_utc": "2026-12-15T19:30:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -257,7 +257,7 @@
       "start_time_utc": "2026-12-15T19:30:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -282,7 +282,7 @@
       "start_time_utc": "2026-12-15T17:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -307,7 +307,7 @@
       "start_time_utc": "2026-12-15T19:15:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -332,7 +332,7 @@
       "start_time_utc": "2026-12-13T23:00:00+00:00",
       "target_window": "TODAY",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -357,7 +357,7 @@
       "start_time_utc": "2026-12-14T00:00:00+00:00",
       "target_window": "TODAY",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -382,7 +382,7 @@
       "start_time_utc": "2026-12-14T02:00:00+00:00",
       "target_window": "TODAY",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HIY",
@@ -407,7 +407,7 @@
       "start_time_utc": "2026-12-15T00:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -432,7 +432,7 @@
       "start_time_utc": "2026-12-15T00:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -457,7 +457,7 @@
       "start_time_utc": "2026-12-15T00:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -482,7 +482,7 @@
       "start_time_utc": "2026-12-15T00:30:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -507,7 +507,7 @@
       "start_time_utc": "2026-12-15T01:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -532,7 +532,7 @@
       "start_time_utc": "2026-12-15T01:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -557,7 +557,7 @@
       "start_time_utc": "2026-12-15T01:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -582,7 +582,7 @@
       "start_time_utc": "2026-12-15T01:30:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
@@ -607,7 +607,7 @@
       "start_time_utc": "2026-12-15T02:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -632,7 +632,7 @@
       "start_time_utc": "2026-12-15T02:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "HMS",
@@ -657,7 +657,7 @@
       "start_time_utc": "2026-12-15T03:00:00+00:00",
       "target_window": "TOMORROW",
       "created_at_utc": "2026-12-13T22:27:47.157739+00:00",
-      "last_sent_at_utc": "2026-12-13T22:39:00.875149+00:00",
+      "last_sent_at_utc": "2026-12-13T22:57:54.479543+00:00",
       "selections": [
         {
           "market_code": "MS",
