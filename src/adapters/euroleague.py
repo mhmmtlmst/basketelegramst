@@ -122,8 +122,14 @@ def _fetch_el_official_upcoming(
         if not match_id or match_id in seen_ids:
             continue
 
-        home_name = _extract_str(item.get("local") or item.get("home") or item, ("name", "clubName", "title", "code"))
-        away_name = _extract_str(item.get("road") or item.get("away") or item, ("name", "clubName", "title", "code"))
+        home_name = _extract_str(
+            item.get("local") or item.get("home") or item,
+            ("name", "clubName", "title", "code"),
+        )
+        away_name = _extract_str(
+            item.get("road") or item.get("away") or item,
+            ("name", "clubName", "title", "code"),
+        )
         if not home_name or not away_name:
             continue
 
@@ -213,4 +219,15 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
                     league="EUROLEAGUE",
                     home_team=MatchTeam(name=home_name, side="home", pace=71.5, ortg=80.5, drtg=80.5),
                     away_team=MatchTeam(name=away_name, side="away", pace=71.5, ortg=80.5, drtg=80.5),
-                    start_time_utc=start_dt
+                    start_time_utc=start_dt.isoformat(),
+                    kickoff_local=kickoff_local,
+                    target_window=target_window,
+                    regulation_minutes=40,
+                )
+            )
+
+    if not matches:
+        matches.extend(_fetch_el_official_upcoming(now_utc, local_tz, seen_ids))
+
+    matches.sort(key=lambda m: m.start_time_utc)
+    return matches
