@@ -8,6 +8,21 @@ HEADERS = {
     "Accept": "application/json",
 }
 
+DEFAULT_ODDS_BY_CODE: dict[str, float] = {
+    "MS1": 1.65,
+    "MS2": 1.65,
+    "IY1": 1.68,
+    "IY2": 1.68,
+    "HMS1": 1.82,
+    "HMS2": 1.82,
+    "HIY1": 1.82,
+    "HIY2": 1.82,
+    "ALT": 1.82,
+    "UST": 1.82,
+    "IY_MS_1_1": 2.10,
+    "IY_MS_2_2": 2.10,
+}
+
 
 def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -111,7 +126,27 @@ def _compute_tier_summary(records: list[tuple[int, str]]) -> dict[str, Any]:
     }
 
 
-def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) -> dict[str, Any]:
+def _estimate_signal_pnl_pct(sig: dict[str, Any], won: bool, base_stake_pct: float) -> float:
+    tracking = sig.get("tracking", {})
+    stake_pct = float(tracking.get("stake_pct") or (base_stake_pct * 100.0))
+    sels = sig.get("selections", [])
+    if not sels:
+        return round(-stake_pct if not won else stake_pct * 0.70, 2)
+    if not won:
+        return round(-stake_pct, 2)
+    avg_odd = sum(
+        DEFAULT_ODDS_BY_CODE.get(str(s.get("selection_code", "")), 1.70)
+        for s in sels
+    ) / len(sels)
+    return round(stake_pct * (avg_odd - 1.0), 2)
+
+
+def settle_signals_and_update_stats(
+    state: dict[str, Any],
+    now_utc: datetime,
+    total_cash: float = 30000.0,
+    base_stake_pct: float = 0.02,
+) -> dict[str, Any]:
     signals: dict[str, Any] = state.get("signals", {})
     open_items = [
         (k, v) for k, v in signals.items()
@@ -169,8 +204,8 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
         sig["tracking"]["result"] = "WON" if won_all else "LOST"
         sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
         sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
+        sig["tracking"]["pnl_pct"] = _estimate_signal_pnl_pct(sig, won_all, base_stake_pct)
 
-    # match_id bazinda tekillestirme
     latest_by_match: dict[str, dict[str, Any]] = {}
     for sig_key, sig in signals.items():
         m_key = str(sig.get("match_id") or sig_key.split("|", 1)[0])
@@ -188,11 +223,18 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
                 latest_by_match[m_key] = sig
 
     match_outcomes: list[tuple[int, str]] = []
+    total_pnl_pct = 0.0
     for sig in latest_by_match.values():
         res = str(sig.get("tracking", {}).get("result"))
         sels = sig.get("selections", [])
         max_score = max((int(s.get("score", 0)) for s in sels), default=0)
         match_outcomes.append((max_score, res))
+
+        tr = sig.get("tracking", {})
+        if "pnl_pct" in tr and tr["pnl_pct"] is not None:
+            total_pnl_pct += float(tr["pnl_pct"])
+        else:
+            total_pnl_pct += _estimate_signal_pnl_pct(sig, res == "WON", base_stake_pct)
 
     overall = _compute_tier_summary(match_outcomes)
     by_conf = {
@@ -201,11 +243,15 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
         "70_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 70]),
     }
 
+    effective_cash = round(total_cash * (1.0 + (total_pnl_pct / 100.0)), 2)
     stats = {
         "won": overall["won"],
         "lost": overall["lost"],
         "settled": overall["settled"],
         "win_rate_pct": overall["win_rate_pct"],
+        "stake_pct": round(base_stake_pct * 100.0, 2),
+        "bankroll_delta_pct": round(total_pnl_pct, 2),
+        "effective_cash": effective_cash,
         "by_confidence": by_conf,
     }
     state["stats"] = stats
