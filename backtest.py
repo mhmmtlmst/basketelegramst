@@ -290,16 +290,10 @@ def _parse_euroleague_official_games(
         urls.append(f"https://api-live.euroleague.net/v3/competitions/E/seasons/{sc}/games")
 
     raw_games: list[dict[str, Any]] = []
-    chosen_url = ""
-    status_log: list[str] = []
-
     for url in urls:
-        short_name = f"{url.split('/')[2]}:{url.split('seasons/')[1].split('/')[0]}"
         try:
             resp = requests.get(url, headers=HEADERS, timeout=20)
-            code = resp.status_code
-            if code != 200:
-                status_log.append(f"{short_name}->HTTP{code}")
+            if resp.status_code != 200:
                 continue
             payload = resp.json()
             items: list[dict[str, Any]] = []
@@ -310,19 +304,11 @@ def _parse_euroleague_official_games(
                     if isinstance(payload.get(key), list):
                         items = [x for x in payload[key] if isinstance(x, dict)]
                         break
-            status_log.append(f"{short_name}->200({len(items)})")
             if items:
                 raw_games = items
-                chosen_url = short_name
                 break
-        except Exception as exc:
-            status_log.append(f"{short_name}->{type(exc).__name__}")
+        except Exception:
             continue
-
-    played_count = 0
-    in_range_count = 0
-    debug_sample = ""
-    parsed_dts: list[datetime] = []
 
     for item in raw_games:
         played = item.get("played")
@@ -330,7 +316,6 @@ def _parse_euroleague_official_games(
         is_done = bool(played is True or status_str in {"result", "finished", "final", "completed"})
         if not is_done:
             continue
-        played_count += 1
 
         game_code = str(item.get("gameCode") or item.get("identifier") or item.get("id") or item.get("code") or "").strip()
         if not game_code or game_code in seen_ids:
@@ -340,22 +325,12 @@ def _parse_euroleague_official_games(
         away_name = _extract_el_team_name(item, "away")
         home_pts = _extract_el_score(item, "home")
         away_pts = _extract_el_score(item, "away")
-
-        if not debug_sample and (not home_name or not away_name or home_pts is None or away_pts is None):
-            nested_keys = {k: type(v).__name__ for k, v in item.items() if isinstance(v, (dict, list))}
-            debug_sample = f"h={home_name}|a={away_name}|hp={home_pts}|ap={away_pts}|nested={nested_keys}"
-
         if not home_name or not away_name or home_pts is None or away_pts is None:
             continue
 
         start_dt = _parse_el_datetime(item)
-        if start_dt is None:
+        if start_dt is None or not (start_dt_limit <= start_dt <= cutoff_dt):
             continue
-        parsed_dts.append(start_dt)
-
-        if not (start_dt_limit <= start_dt <= cutoff_dt):
-            continue
-        in_range_count += 1
 
         seen_ids.add(game_code)
         games.append(
@@ -372,18 +347,10 @@ def _parse_euroleague_official_games(
             }
         )
 
-    minmax_info = ""
-    if parsed_dts:
-        minmax_info = f" | MinDt: {min(parsed_dts).date()} MaxDt: {max(parsed_dts).date()}"
-    extra = f" | EksikAlan: {debug_sample}" if in_range_count == 0 and debug_sample else ""
-    print(
-        f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
-        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{minmax_info}{extra}"
-    )
     return games
 
 
-def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, Any]]:
+def _fetch_completed_games(league: str, days_back: int = 90) -> list[dict[str, Any]]:
     cfg = LEAGUE_CONFIG.get(league)
     if not cfg:
         return []
@@ -395,7 +362,6 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
     sport_paths: list[str] = list(cfg.get("sport_paths") or [])
     id_prefix = cfg["id_prefix"]
     half_periods = int(cfg.get("half_periods", 2))
-    matched_path = ""
 
     for offset in range(days_back, 0, -1):
         day = (now_utc - timedelta(days=offset)).strftime("%Y%m%d")
@@ -409,7 +375,6 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                 evs = resp.json().get("events", [])
                 if isinstance(evs, list) and evs:
                     day_events = evs
-                    matched_path = sport_path
                     break
             except Exception:
                 continue
@@ -467,10 +432,8 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                 }
             )
 
-    if league == "EUROLEAGUE":
-        if not games:
-            games.extend(_parse_euroleague_official_games(now_utc, start_limit, seen_ids))
-        print(f"[EL-DEBUG] ESPN yol: {matched_path or 'yok'} | Toplam EL mac: {len(games)}")
+    if league == "EUROLEAGUE" and not games:
+        games.extend(_parse_euroleague_official_games(now_utc, start_limit, seen_ids))
 
     games.sort(key=lambda g: g["start_dt"])
     return games
@@ -864,7 +827,7 @@ def _print_tier_breakdown(records: list[dict[str, Any]], stake: float) -> None:
         )
 
 
-def run_backtest(days_back: int = 30) -> dict[str, Any]:
+def run_backtest(days_back: int = 90) -> dict[str, Any]:
     stake = _read_stake_from_settings("config/settings.yml")
 
     nba_games = _fetch_completed_games("NBA", days_back=days_back)
@@ -969,4 +932,4 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    run_backtest(days_back=30)
+    run_backtest(days_back=90)
