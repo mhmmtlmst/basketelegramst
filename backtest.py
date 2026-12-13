@@ -211,10 +211,9 @@ def _rest_adjustment(
 
 def _build_prior_team_metrics(
     team_name: str,
-    is_home: bool,
     league: str,
     game_dt: datetime,
-    history_by_team: dict[str, list[dict[str, float]]],
+    history_by_team: dict[str, list[dict[str, float | None]]],
     last_game_dt_by_team: dict[str, datetime],
 ) -> dict[str, float]:
     cfg = LEAGUE_CONFIG[league]
@@ -240,37 +239,24 @@ def _build_prior_team_metrics(
 
     recent_15 = rows[-15:]
     n15 = float(len(recent_15))
-    all_ppg = sum(r["for_pts"] for r in recent_15) / n15
-    all_oppg = sum(r["against_pts"] for r in recent_15) / n15
-    pace = sum(r["est_pace"] for r in recent_15) / n15
-
-    # Ev / Deplasman ayri ortalamalar (son 10 ilgili mac)
-    venue_rows = [r for r in rows if bool(r.get("is_home", 0.0) > 0.5) == is_home][-10:]
-    if len(venue_rows) >= 2:
-        nv = float(len(venue_rows))
-        venue_ppg = sum(r["for_pts"] for r in venue_rows) / nv
-        venue_oppg = sum(r["against_pts"] for r in venue_rows) / nv
-        # %60 mekan ortalamasi + %40 genel ortalama
-        ppg_base = (venue_ppg * 0.60) + (all_ppg * 0.40)
-        oppg_base = (venue_oppg * 0.60) + (all_oppg * 0.40)
-    else:
-        ppg_base = all_ppg
-        oppg_base = all_oppg
+    base_ppg = sum(float(r["for_pts"] or 0.0) for r in recent_15) / n15
+    base_oppg = sum(float(r["against_pts"] or 0.0) for r in recent_15) / n15
+    pace = sum(float(r["est_pace"] or cfg["prior_pace"]) for r in recent_15) / n15
 
     recent_5 = rows[-5:]
     n5 = float(len(recent_5))
-    form5_ppg = sum(r["for_pts"] for r in recent_5) / n5
-    form5_oppg = sum(r["against_pts"] for r in recent_5) / n5
+    form5_ppg = sum(float(r["for_pts"] or 0.0) for r in recent_5) / n5
+    form5_oppg = sum(float(r["against_pts"] or 0.0) for r in recent_5) / n5
 
-    blended_ppg = (ppg_base * 0.65) + (form5_ppg * 0.35) + rest_pts
-    blended_oppg = (oppg_base * 0.65) + (form5_oppg * 0.35) - (rest_pts * 0.5)
-    form_delta = (form5_ppg - form5_oppg) - (all_ppg - all_oppg)
+    blended_ppg = (base_ppg * 0.65) + (form5_ppg * 0.35) + rest_pts
+    blended_oppg = (base_oppg * 0.65) + (form5_oppg * 0.35) - (rest_pts * 0.5)
+    form_delta = (form5_ppg - form5_oppg) - (base_ppg - base_oppg)
 
     h1_rows = [r for r in recent_15 if r.get("h1_for") is not None and r.get("h1_against") is not None]
     if len(h1_rows) >= 2:
         nh = float(len(h1_rows))
-        h1_ppg = sum(float(r["h1_for"]) for r in h1_rows) / nh
-        h1_oppg = sum(float(r["h1_against"]) for r in h1_rows) / nh
+        h1_ppg = sum(float(r["h1_for"] or 0.0) for r in h1_rows) / nh
+        h1_oppg = sum(float(r["h1_against"] or 0.0) for r in h1_rows) / nh
     else:
         h1_ppg = blended_ppg * 0.49
         h1_oppg = blended_oppg * 0.49
@@ -298,9 +284,10 @@ def _evaluate_match_selections(
     cfg: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """
-    1) Dusuk verimli pazarlari (MS1, HMS1, IY2) daha siki marj/guven sartlariyla filtreler.
-    2) Her mac icin en az 1 sinyal dondurur.
-    3) Birden fazla 80+ guven puanli secenek varsa hepsini listeye ekler.
+    Temiz ve secici aday havuzu:
+    - Dusuk isabetli MS1/HMS1/IY2 secimlerini siki marj/guven sartindan gecirir
+    - Her mac icin en az 1 sinyal dondurur
+    - Ayni macta 80+ guven puanli birden fazla secenek varsa hepsini ekler
     """
     pace = max(
         float(cfg["min_pace"]),
@@ -314,7 +301,6 @@ def _evaluate_match_selections(
     margin = exp_home - exp_away
     total = exp_home + exp_away
 
-    # Ilk yari projeksiyonu (gercek H1 ortalamalari + mac geneli farkin olcegi)
     h1_home_est = ((home_m.get("h1_ppg", exp_home * 0.49) + away_m.get("h1_oppg", exp_away * 0.49)) * 0.5) + (hc * 0.45)
     h1_away_est = ((away_m.get("h1_ppg", exp_away * 0.49) + home_m.get("h1_oppg", exp_home * 0.49)) * 0.5) - (hc * 0.45)
     exp_iy_margin = (h1_home_est - h1_away_est) * 0.65 + (margin * 0.52) * 0.35
@@ -328,7 +314,7 @@ def _evaluate_match_selections(
     strict_candidates: list[dict[str, Any]] = []
     fallback_candidates: list[dict[str, Any]] = []
 
-    # 1. Mac Sonucu (MS1 / MS2) - MS1 icin siki marj esigi (en az 7.0 sayi)
+    # 1. Mac Sonucu (MS1 / MS2)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
@@ -345,10 +331,10 @@ def _evaluate_match_selections(
     fallback_candidates.append(ms_item)
     if ms_code == "MS2" and abs_m >= 4.0:
         strict_candidates.append(ms_item)
-    elif ms_code == "MS1" and abs_m >= 7.0 and ms_score >= 72:
+    elif ms_code == "MS1" and abs_m >= 7.5 and ms_score >= 76:
         strict_candidates.append(ms_item)
 
-    # 2. Handikap (HMS1 / HMS2) - HMS1 icin ekstra marj sarti
+    # 2. Handikap (HMS1 / HMS2)
     if margin >= 0:
         handicap_line = -math.floor(abs_m * 2.0) / 2.0
         if handicap_line == 0.0:
@@ -374,10 +360,10 @@ def _evaluate_match_selections(
     fallback_candidates.append(h_item)
     if code_h == "HMS2" and edge_h >= 2.5:
         strict_candidates.append(h_item)
-    elif code_h == "HMS1" and edge_h >= 4.5 and score_h >= 75:
+    elif code_h == "HMS1" and edge_h >= 5.0 and score_h >= 80:
         strict_candidates.append(h_item)
 
-    # 3. Ilk Yari Taraf (IY1 / IY2) - IY2 icin daha siki fark sarti
+    # 3. Ilk Yari Taraf (IY1 / IY2)
     abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
     iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / (m_std * 0.68))
@@ -390,9 +376,9 @@ def _evaluate_match_selections(
         "score": iy_score,
     }
     fallback_candidates.append(iy_item)
-    if iy_code == "IY1" and abs_iy_m >= 2.2:
+    if iy_code == "IY1" and abs_iy_m >= 3.2 and iy_score >= 70:
         strict_candidates.append(iy_item)
-    elif iy_code == "IY2" and abs_iy_m >= 4.0 and iy_score >= 76:
+    elif iy_code == "IY2" and abs_iy_m >= 4.5 and iy_score >= 80:
         strict_candidates.append(iy_item)
 
     # 4. Ilk Yari Handikap (HIY1 / HIY2)
@@ -419,7 +405,9 @@ def _evaluate_match_selections(
         "score": score_hiy,
     }
     fallback_candidates.append(hiy_item)
-    if edge_hiy >= 2.0 and (code_hiy == "HIY2" or score_hiy >= 72):
+    if code_hiy == "HIY2" and edge_hiy >= 2.0:
+        strict_candidates.append(hiy_item)
+    elif code_hiy == "HIY1" and edge_hiy >= 2.5 and score_hiy >= 75:
         strict_candidates.append(hiy_item)
 
     # 5. Toplam Sayi (ALT / UST)
@@ -436,7 +424,7 @@ def _evaluate_match_selections(
         "score": tot_score,
     }
     fallback_candidates.append(tot_item)
-    if diff_tot >= 3.5:
+    if diff_tot >= 4.0:
         strict_candidates.append(tot_item)
 
     pool = strict_candidates if strict_candidates else fallback_candidates
@@ -584,7 +572,7 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
     el_games = _fetch_completed_games("EUROLEAGUE", days_back=days_back)
     all_games = sorted(nba_games + el_games, key=lambda g: g["start_dt"])
 
-    history_by_league_team: dict[str, dict[str, list[dict[str, float]]]] = {
+    history_by_league_team: dict[str, dict[str, list[dict[str, float | None]]]] = {
         "NBA": defaultdict(list),
         "EUROLEAGUE": defaultdict(list),
     }
@@ -609,8 +597,8 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
         team_hist = history_by_league_team[league]
         last_dt_map = last_game_dt_by_league_team[league]
 
-        home_m = _build_prior_team_metrics(home_name, True, league, game_dt, team_hist, last_dt_map)
-        away_m = _build_prior_team_metrics(away_name, False, league, game_dt, team_hist, last_dt_map)
+        home_m = _build_prior_team_metrics(home_name, league, game_dt, team_hist, last_dt_map)
+        away_m = _build_prior_team_metrics(away_name, league, game_dt, team_hist, last_dt_map)
 
         chosen_sels = _evaluate_match_selections(home_m, away_m, cfg)
         if chosen_sels:
@@ -642,9 +630,8 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
             {
                 "for_pts": home_pts,
                 "against_pts": away_pts,
-                "h1_for": float(home_h1) if home_h1 is not None else float("nan"),
-                "h1_against": float(away_h1) if away_h1 is not None else float("nan"),
-                "is_home": 1.0,
+                "h1_for": float(home_h1) if home_h1 is not None else None,
+                "h1_against": float(away_h1) if away_h1 is not None else None,
                 "est_pace": actual_poss,
             }
         )
@@ -652,22 +639,13 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
             {
                 "for_pts": away_pts,
                 "against_pts": home_pts,
-                "h1_for": float(away_h1) if away_h1 is not None else float("nan"),
-                "h1_against": float(home_h1) if home_h1 is not None else float("nan"),
-                "is_home": 0.0,
+                "h1_for": float(away_h1) if away_h1 is not None else None,
+                "h1_against": float(home_h1) if home_h1 is not None else None,
                 "est_pace": actual_poss,
             }
         )
         last_dt_map[_norm_team(home_name)] = game_dt
         last_dt_map[_norm_team(away_name)] = game_dt
-
-    # NaN degerleri temizleyelim ki ortalama hesaplamalarinda sorun cikmasin
-    for league_map in history_by_league_team.values():
-        for team_rows in league_map.values():
-            for row in team_rows:
-                if math.isnan(row["h1_for"]) or math.isnan(row["h1_against"]):
-                    row.pop("h1_for", None)
-                    row.pop("h1_against", None)
 
     print(
         f"\n[BACKTEST] Son {days_back} gunde tamamlanmis "
