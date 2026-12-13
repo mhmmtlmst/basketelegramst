@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+import time
 from zoneinfo import ZoneInfo
 import requests
 
@@ -7,10 +8,13 @@ from src.schemas import MatchRecord, TeamMetrics, TeamState
 from src.window_filter import classify_match_window
 
 NBA_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Referer": "https://www.nba.com/",
     "Origin": "https://www.nba.com",
     "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "x-nba-stats-origin": "stats",
+    "x-nba-stats-token": "true",
 }
 
 
@@ -22,69 +26,79 @@ def _current_nba_season(now_utc: datetime) -> str:
 
 
 def _fetch_nba_team_stats(season: str) -> dict[int, TeamMetrics]:
-    try:
-        from nba_api.stats.endpoints import leaguedashteamstats
+    for attempt in range(1, 4):
+        try:
+            from nba_api.stats.endpoints import leaguedashteamstats
 
-        adv = leaguedashteamstats.LeagueDashTeamStats(
-            season=season,
-            measure_type_detailed_defense="Advanced",
-            per_mode_detailed="PerGame",
-            timeout=25,
-        ).get_normalized_dict()["LeagueDashTeamStats"]
+            adv = leaguedashteamstats.LeagueDashTeamStats(
+                season=season,
+                measure_type_detailed_defense="Advanced",
+                per_mode_detailed="PerGame",
+                headers=NBA_HEADERS,
+                timeout=60,
+            ).get_normalized_dict()["LeagueDashTeamStats"]
 
-        ff = leaguedashteamstats.LeagueDashTeamStats(
-            season=season,
-            measure_type_detailed_defense="Four Factors",
-            per_mode_detailed="PerGame",
-            timeout=25,
-        ).get_normalized_dict()["LeagueDashTeamStats"]
+            time.sleep(0.8)
+            ff = leaguedashteamstats.LeagueDashTeamStats(
+                season=season,
+                measure_type_detailed_defense="Four Factors",
+                per_mode_detailed="PerGame",
+                headers=NBA_HEADERS,
+                timeout=60,
+            ).get_normalized_dict()["LeagueDashTeamStats"]
 
-        fh = leaguedashteamstats.LeagueDashTeamStats(
-            season=season,
-            measure_type_detailed_defense="Advanced",
-            game_segment_detailed_defense="First Half",
-            per_mode_detailed="PerGame",
-            timeout=25,
-        ).get_normalized_dict()["LeagueDashTeamStats"]
+            time.sleep(0.8)
+            fh = leaguedashteamstats.LeagueDashTeamStats(
+                season=season,
+                measure_type_detailed_defense="Advanced",
+                game_segment_detailed_defense="First Half",
+                per_mode_detailed="PerGame",
+                headers=NBA_HEADERS,
+                timeout=60,
+            ).get_normalized_dict()["LeagueDashTeamStats"]
 
-        ff_map = {row["TEAM_ID"]: row for row in ff}
-        fh_map = {row["TEAM_ID"]: row for row in fh}
+            ff_map = {row["TEAM_ID"]: row for row in ff}
+            fh_map = {row["TEAM_ID"]: row for row in fh}
 
-        metrics_by_id: dict[int, TeamMetrics] = {}
-        for row in adv:
-            tid = int(row["TEAM_ID"])
-            ff_row = ff_map.get(tid, {})
-            fh_row = fh_map.get(tid, {})
-            metrics_by_id[tid] = TeamMetrics(
-                pace=float(row.get("PACE") or 98.0),
-                ortg=float(row.get("OFF_RATING") or 112.0),
-                drtg=float(row.get("DEF_RATING") or 112.0),
-                efg_pct=float(ff_row.get("EFG_PCT") or row.get("EFG_PCT") or 0.54),
-                tov_pct=float(ff_row.get("TM_TOV_PCT") or row.get("TM_TOV_PCT") or 0.13),
-                orb_pct=float(ff_row.get("OREB_PCT") or row.get("OREB_PCT") or 0.27),
-                drb_pct=float(row.get("DREB_PCT") or 0.72),
-                ft_rate=float(ff_row.get("FTA_RATE") or 0.24),
-                first_half_net_rtg=float(fh_row.get("NET_RATING") or row.get("NET_RATING") or 0.0),
-            )
-        return metrics_by_id
-    except Exception as exc:
-        print(f"[NBA] Takim istatistikleri cekilemedi: {exc}")
-        return {}
+            metrics_by_id: dict[int, TeamMetrics] = {}
+            for row in adv:
+                tid = int(row["TEAM_ID"])
+                ff_row = ff_map.get(tid, {})
+                fh_row = fh_map.get(tid, {})
+                metrics_by_id[tid] = TeamMetrics(
+                    pace=float(row.get("PACE") or 98.0),
+                    ortg=float(row.get("OFF_RATING") or 112.0),
+                    drtg=float(row.get("DEF_RATING") or 112.0),
+                    efg_pct=float(ff_row.get("EFG_PCT") or row.get("EFG_PCT") or 0.54),
+                    tov_pct=float(ff_row.get("TM_TOV_PCT") or row.get("TM_TOV_PCT") or 0.13),
+                    orb_pct=float(ff_row.get("OREB_PCT") or row.get("OREB_PCT") or 0.27),
+                    drb_pct=float(ff_row.get("DREB_PCT") or 0.72),
+                    ft_rate=float(ff_row.get("FTA_RATE") or 0.24),
+                    first_half_net_rtg=float(fh_row.get("NET_RATING") or row.get("NET_RATING") or 0.0),
+                )
+            print(f"[NBA] {len(metrics_by_id)} takim istatistigi alindi (deneme {attempt}).")
+            return metrics_by_id
+        except Exception as exc:
+            print(f"[NBA] Takim istatistikleri deneme {attempt} hatasi: {exc}")
+            time.sleep(2 * attempt)
+    return {}
 
 
 def _fetch_nba_schedule_games() -> list[dict]:
     url = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
-    try:
-        resp = requests.get(url, headers=NBA_HEADERS, timeout=25)
-        resp.raise_for_status()
-        data = resp.json()
-        games = []
-        for gd in data.get("leagueSchedule", {}).get("gameDates", []):
-            games.extend(gd.get("games", []))
-        return games
-    except Exception as exc:
-        print(f"[NBA] Fikstur cekilemedi: {exc}")
-        return []
+    for attempt in range(1, 4):
+        try:
+            resp = requests.get(url, headers=NBA_HEADERS, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+            games = []
+            for gd in data.get("leagueSchedule", {}).get("gameDates", []):
+                games.extend(gd.get("games", []))
+            return games
+        except Exception as exc:
+            print(f"[NBA] Fikstur deneme {attempt} hatasi: {exc}")
+            time.sleep(2 * attempt)
+    return []
 
 
 def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
@@ -99,7 +113,6 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
 
     odds_events = fetch_odds_events("basketball_nba")
 
-    # Son oynanan mac tarihinden dinlenme gunu / B2B hesabi
     last_played_by_team: dict[int, datetime] = {}
     parsed_games: list[tuple[datetime, dict]] = []
     for g in games:
@@ -177,4 +190,5 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
             )
         )
 
+    print(f"[NBA] Eslesen mac sayisi: {len(records)}")
     return records
