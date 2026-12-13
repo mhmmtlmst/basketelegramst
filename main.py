@@ -78,6 +78,23 @@ def _team_to_input(
     )
 
 
+def _should_send_signal(existing: dict, sel_dicts: list[dict]) -> bool:
+    if not existing:
+        return True
+    existing_tracking = existing.get("tracking", {})
+    if existing_tracking.get("result") in ("WON", "LOST"):
+        return False
+    prev_codes = [
+        (s.get("selection_code"), s.get("line"))
+        for s in existing.get("selections", [])
+    ]
+    curr_codes = [
+        (s.get("selection_code"), s.get("line"))
+        for s in sel_dicts
+    ]
+    return prev_codes != curr_codes
+
+
 def run() -> None:
     cfg = yaml.safe_load(Path("config/settings.yml").read_text(encoding="utf-8"))
     tz_name = cfg.get("timezone", "Europe/Istanbul")
@@ -140,31 +157,31 @@ def run() -> None:
             continue
 
         sig_key = f"{match.match_id}|{'_'.join(s.selection_code for s in picked)}"
-
-        match_info = {
-            "league": match.league,
-            "target_window": match.target_window,
-            "home_name": match.home_team.name,
-            "away_name": match.away_team.name,
-            "kickoff_local": _format_kickoff_local(match, tz_name),
-            "expected_margin_home": proj.expected_margin_home,
-            "expected_total_points": proj.expected_total_points,
-            "expected_pace": proj.expected_pace,
-        }
         sel_dicts = [s.__dict__ for s in picked]
-        msg_text = format_signal_message(
-            match_info,
-            sel_dicts,
-            stake_try,
-            stats,
-            stake_pct=base_stake_pct * 100.0,
-        )
-
-        if bot_token and chat_id:
-            send_signal_message(bot_token, chat_id, msg_text)
-            sent_count += 1
-
         existing = state["signals"].get(sig_key, {})
+
+        if _should_send_signal(existing, sel_dicts):
+            match_info = {
+                "league": match.league,
+                "target_window": match.target_window,
+                "home_name": match.home_team.name,
+                "away_name": match.away_team.name,
+                "kickoff_local": _format_kickoff_local(match, tz_name),
+                "expected_margin_home": proj.expected_margin_home,
+                "expected_total_points": proj.expected_total_points,
+                "expected_pace": proj.expected_pace,
+            }
+            msg_text = format_signal_message(
+                match_info,
+                sel_dicts,
+                stake_try,
+                stats,
+                stake_pct=base_stake_pct * 100.0,
+            )
+            if bot_token and chat_id:
+                send_signal_message(bot_token, chat_id, msg_text)
+                sent_count += 1
+
         existing_tracking = existing.get("tracking", {})
         preserved_result = existing_tracking.get("result")
         if preserved_result not in ("WON", "LOST"):
@@ -187,7 +204,7 @@ def run() -> None:
             "start_time_utc": match.start_time_utc,
             "target_window": match.target_window,
             "created_at_utc": existing.get("created_at_utc") or now_utc.isoformat(),
-            "last_sent_at_utc": now_utc.isoformat(),
+            "last_sent_at_utc": existing.get("last_sent_at_utc") if not _should_send_signal(existing, sel_dicts) else now_utc.isoformat(),
             "selections": sel_dicts,
             "tracking": tracking_data,
         }
