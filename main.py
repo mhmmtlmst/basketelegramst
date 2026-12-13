@@ -79,8 +79,6 @@ def run() -> None:
             continue
 
         sig_key = f"{match.match_id}|{'_'.join(s.selection_code for s in picked)}"
-        if sig_key in state["signals"]:
-            continue
 
         match_info = {
             "league": match.league,
@@ -99,6 +97,20 @@ def run() -> None:
             send_signal_message(bot_token, chat_id, msg_text)
             sent_count += 1
 
+        existing = state["signals"].get(sig_key, {})
+        existing_tracking = existing.get("tracking", {})
+        preserved_result = existing_tracking.get("result")
+        if preserved_result not in ("WON", "LOST"):
+            preserved_result = "OPEN"
+
+        tracking_data = {
+            "result": preserved_result,
+            "stake_try": stake_try,
+        }
+        for extra_key in ("settled_at_utc", "final_score"):
+            if extra_key in existing_tracking:
+                tracking_data[extra_key] = existing_tracking[extra_key]
+
         state["signals"][sig_key] = {
             "match_id": match.match_id,
             "league": match.league,
@@ -106,15 +118,13 @@ def run() -> None:
             "away_name": match.away_team.name,
             "start_time_utc": match.start_time_utc,
             "target_window": match.target_window,
-            "created_at_utc": now_utc.isoformat(),
+            "created_at_utc": existing.get("created_at_utc") or now_utc.isoformat(),
+            "last_sent_at_utc": now_utc.isoformat(),
             "selections": sel_dicts,
-            "tracking": {
-                "result": "OPEN",
-                "stake_try": stake_try,
-            },
+            "tracking": tracking_data,
         }
 
-    print(f"[PIPELINE] Gonderilen yeni sinyal karti sayisi: {sent_count}")
+    print(f"[PIPELINE] Gonderilen sinyal karti sayisi: {sent_count}")
     state["last_run_utc"] = now_utc.isoformat()
     save_state(state, "data/signals_state.json")
 
