@@ -23,8 +23,21 @@ def _current_nba_season(now_utc: datetime) -> str:
     return f"{year - 1}-{str(year)[-2:]}"
 
 
+def _metrics_from_ppg(ppg: float, oppg: float) -> TeamMetrics:
+    # Lig ortalamasi ~227 toplam sayi ve ~98.5 tempo baz alinir
+    combined_pts = max(180.0, ppg + oppg)
+    pace = round(max(92.0, min(105.0, 98.5 + (combined_pts - 227.0) * 0.14)), 2)
+    ortg = (ppg / pace) * 100.0
+    drtg = (oppg / pace) * 100.0
+    return TeamMetrics(
+        pace=pace,
+        ortg=round(ortg, 2),
+        drtg=round(drtg, 2),
+        first_half_net_rtg=round((ortg - drtg) * 0.85, 2),
+    )
+
+
 def _fetch_espn_nba_team_metrics() -> dict[str, TeamMetrics]:
-    """ESPN NBA standings uzerinden mac basi atilan/yenilen sayi ve tempo/rating metriklerini ceker."""
     url = "https://site.web.api.espn.com/apis/v2/sports/basketball/nba/standings"
     metrics: dict[str, TeamMetrics] = {}
     try:
@@ -49,20 +62,12 @@ def _fetch_espn_nba_team_metrics() -> dict[str, TeamMetrics]:
                                 pass
                     ppg = stat_map.get("avgPointsFor") or stat_map.get("pointsFor") or 113.5
                     oppg = stat_map.get("avgPointsAgainst") or stat_map.get("pointsAgainst") or 113.5
-                    if ppg > 1500:  # toplam sezon sayisiysa mac sayisina bol
+                    if ppg > 1500:
                         gp = max(1.0, stat_map.get("gamesPlayed") or (stat_map.get("wins", 10) + stat_map.get("losses", 10)))
                         ppg = ppg / gp
                         oppg = oppg / gp
 
-                    pace = 98.5
-                    ortg = (ppg / pace) * 100.0
-                    drtg = (oppg / pace) * 100.0
-                    tm = TeamMetrics(
-                        pace=round(pace, 2),
-                        ortg=round(ortg, 2),
-                        drtg=round(drtg, 2),
-                        first_half_net_rtg=round((ortg - drtg) * 0.85, 2),
-                    )
+                    tm = _metrics_from_ppg(ppg, oppg)
                     if tname:
                         metrics[_norm(tname)] = tm
                     if abbr:
@@ -81,7 +86,7 @@ def _fetch_espn_nba_team_metrics() -> dict[str, TeamMetrics]:
 
 
 def _fallback_nba_metrics() -> TeamMetrics:
-    return TeamMetrics(pace=98.5, ortg=113.5, drtg=113.5, first_half_net_rtg=0.0)
+    return _metrics_from_ppg(113.5, 113.5)
 
 
 def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
@@ -90,7 +95,6 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
     local_tz = ZoneInfo(tz_name)
     base_date = now_utc.astimezone(local_tz).date()
 
-    # TR takvimindeki TODAY ve TOMORROW maclarini yakalamak icin 3 gunluk ESPN scoreboard taranir
     candidate_dates = [
         (base_date - timedelta(days=1)).strftime("%Y%m%d"),
         base_date.strftime("%Y%m%d"),
