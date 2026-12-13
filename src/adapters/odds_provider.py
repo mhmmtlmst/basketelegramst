@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 import os
 import re
 import requests
@@ -28,9 +28,11 @@ def fetch_odds_events(sport_key: str) -> list[dict]:
         "oddsFormat": "decimal",
     }
     try:
-        resp = requests.get(url, params=params, timeout=20)
+        resp = requests.get(url, params=params, timeout=25)
         resp.raise_for_status()
-        return resp.json()
+        events = resp.json()
+        print(f"[ODDS] {sport_key} etkinlik sayisi: {len(events)}")
+        return events if isinstance(events, list) else []
     except Exception as exc:
         print(f"[ODDS] {sport_key} oran cekme hatasi: {exc}")
         return []
@@ -49,7 +51,7 @@ def extract_quotes_for_match(
         if _match_team(ev_home, home_name) and _match_team(ev_away, away_name):
             try:
                 ev_time = datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00"))
-                if abs((ev_time - start_time_utc).total_seconds()) <= 12 * 3600:
+                if abs((ev_time - start_time_utc).total_seconds()) <= 18 * 3600:
                     matched_event = ev
                     break
             except Exception:
@@ -63,8 +65,7 @@ def extract_quotes_for_match(
     for bookmaker in matched_event.get("bookmakers", []):
         for market in bookmaker.get("markets", []):
             mkey = market.get("key")
-            outcomes = market.get("outcomes", [])
-            for out in outcomes:
+            for out in market.get("outcomes", []):
                 oname = out.get("name", "")
                 price = float(out.get("price", 0.0))
                 point = out.get("point")
@@ -103,5 +104,4 @@ def extract_quotes_for_match(
                 if code and (code not in best_quotes or price > best_quotes[code].odds):
                     best_quotes[code] = OddsQuote(selection_code=code, odds=price, line=line)
 
-    # Eger hem IY1 hem MS1 varsa sentetik adil IY/MS oran kontrolu yerine piyasa varsa onu kullanir; yoksa sadece gercek oranlari dondurur
     return list(best_quotes.values())
