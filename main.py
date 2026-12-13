@@ -49,6 +49,7 @@ def run() -> None:
     matches = []
     matches.extend(fetch_euroleague_matches(now_utc, tz_name))
     matches.extend(fetch_nba_matches(now_utc, tz_name))
+    print(f"[PIPELINE] Analiz edilecek mac sayisi: {len(matches)}")
 
     for match in matches:
         league_cfg = cfg["leagues"][match.league]
