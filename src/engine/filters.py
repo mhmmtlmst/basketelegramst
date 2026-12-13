@@ -7,7 +7,6 @@ def filter_selections(
     min_prob: float,
     max_signals_per_match: int,
 ) -> list[ScoredSelection]:
-    _ = (min_score, min_prob, max_signals_per_match)
     if not selections:
         return []
 
@@ -20,15 +19,26 @@ def filter_selections(
     if qualified_80:
         chosen: list[ScoredSelection] = []
         seen_keys: set[str] = set()
+        limit = int(max_signals_per_match) if int(max_signals_per_match) > 0 else len(qualified_80)
         for item in qualified_80:
             key = f"{item.selection_code}|{item.line}"
             if key not in seen_keys:
                 seen_keys.add(key)
                 chosen.append(item)
+                if len(chosen) >= limit:
+                    break
         return chosen
 
+    non_80_candidates = [
+        c
+        for c in selections
+        if not qualifies_80_plus(c) and float(c.model_prob) >= float(min_prob)
+    ]
+    if not non_80_candidates:
+        return []
+
     non_80_sorted = sorted(
-        [c for c in selections if not qualifies_80_plus(c)],
+        non_80_candidates,
         key=lambda x: (
             1 if x.selection_code in {"HMS2", "HIY2", "MS1"} else 0,
             float(x.model_prob),
@@ -36,7 +46,9 @@ def filter_selections(
         ),
         reverse=True,
     )
-    if not non_80_sorted:
+
+    capped_score = min(79, int(non_80_sorted[0].score))
+    if int(min_score) > 0 and capped_score < min(79, int(min_score)):
         return []
 
     best_fallback = ScoredSelection(
@@ -44,7 +56,7 @@ def filter_selections(
         selection_code=non_80_sorted[0].selection_code,
         line=non_80_sorted[0].line,
         model_prob=non_80_sorted[0].model_prob,
-        score=min(79, int(non_80_sorted[0].score)),
+        score=capped_score,
         edge=non_80_sorted[0].edge,
     )
     return [best_fallback]
