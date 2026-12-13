@@ -41,6 +41,10 @@ def _normal_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def _clamp_missing_impact(raw_val: float) -> float:
+    return max(-8.0, min(8.0, float(raw_val))) * 0.25
+
+
 def build_projection(
     home: TeamInput,
     away: TeamInput,
@@ -61,8 +65,11 @@ def build_projection(
     form_edge = float(home.form_delta) - float(away.form_delta)
     hc = max(0.0, base_hc + (rest_edge * 0.15))
 
-    exp_home = (home.ortg * away.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) + hc
-    exp_away = (away.ortg * home.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) - hc
+    home_missing_adj = _clamp_missing_impact(home.missing_impact)
+    away_missing_adj = _clamp_missing_impact(away.missing_impact)
+
+    exp_home = (home.ortg * away.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) + hc + home_missing_adj
+    exp_away = (away.ortg * home.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) - hc + away_missing_adj
     expected_margin_home = exp_home - exp_away
     expected_total_points = exp_home + exp_away
 
@@ -71,22 +78,22 @@ def build_projection(
     h1_home_oppg = home.h1_oppg if home.h1_oppg is not None else (exp_home * 0.49)
     h1_away_oppg = away.h1_oppg if away.h1_oppg is not None else (exp_away * 0.49)
 
-    h1_home_est = ((h1_home_ppg + h1_away_oppg) * 0.5) + (hc * 0.40)
-    h1_away_est = ((h1_away_ppg + h1_home_oppg) * 0.5) - (hc * 0.40)
+    h1_home_est = ((h1_home_ppg + h1_away_oppg) * 0.5) + (hc * 0.40) + (home_missing_adj * 0.5)
+    h1_away_est = ((h1_away_ppg + h1_home_oppg) * 0.5) - (hc * 0.40) + (away_missing_adj * 0.5)
     expected_first_half_margin_home = (h1_home_est - h1_away_est) * 0.65 + (expected_margin_home * 0.52) * 0.35
     expected_first_half_total = round(expected_total_points * 0.485, 1)
 
-    home_win_prob = min(0.99, max(0.01, _normal_cdf(max(abs(expected_margin_home), 0.5) / margin_std)))
-    if expected_margin_home < 0:
-        home_win_prob = round(1.0 - home_win_prob, 4)
+    if abs(expected_margin_home) < 1e-9:
+        home_win_prob = 0.5
     else:
-        home_win_prob = round(home_win_prob, 4)
+        raw_win = _normal_cdf(expected_margin_home / margin_std)
+        home_win_prob = round(min(0.99, max(0.01, raw_win)), 4)
 
-    home_fh_prob_raw = _normal_cdf(max(abs(expected_first_half_margin_home), 0.5) / fh_std)
-    if expected_first_half_margin_home < 0:
-        home_first_half_win_prob = round(1.0 - home_fh_prob_raw, 4)
+    if abs(expected_first_half_margin_home) < 1e-9:
+        home_first_half_win_prob = 0.5
     else:
-        home_first_half_win_prob = round(home_fh_prob_raw, 4)
+        raw_fh_win = _normal_cdf(expected_first_half_margin_home / fh_std)
+        home_first_half_win_prob = round(min(0.99, max(0.01, raw_fh_win)), 4)
 
     return MatchProjection(
         expected_pace=round(expected_pace, 2),
