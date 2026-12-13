@@ -158,49 +158,89 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
     return games
 
 
+def _rest_adjustment(
+    team_name: str,
+    game_dt: datetime,
+    last_game_dt_by_team: dict[str, datetime],
+) -> tuple[float, float]:
+    """Dinlenme gunune gore (sayi_duzeltmesi, guven_bonusu) dondurur."""
+    prev_dt = last_game_dt_by_team.get(_norm_team(team_name))
+    if prev_dt is None:
+        return 0.0, 0.0
+
+    hours_diff = max(0.0, (game_dt - prev_dt).total_seconds() / 3600.0)
+    if hours_diff <= 28.0:
+        # Back-to-back (0 gun dinlenme): yorgunluk etkisi
+        return -2.2, -3.0
+    if hours_diff >= 72.0:
+        # 3+ gun dinlenme: taze bacak avantajı
+        return 1.0, 2.0
+    return 0.0, 0.0
+
+
 def _build_prior_team_metrics(
     team_name: str,
     league: str,
+    game_dt: datetime,
     history_by_team: dict[str, list[dict[str, float]]],
+    last_game_dt_by_team: dict[str, datetime],
 ) -> dict[str, float]:
     cfg = LEAGUE_CONFIG[league]
     rows = history_by_team.get(_norm_team(team_name), [])
+    rest_pts, rest_conf = _rest_adjustment(team_name, game_dt, last_game_dt_by_team)
+
     if len(rows) < 3:
-        prior_ppg = float(cfg["prior_ppg"])
-        prior_oppg = float(cfg["prior_oppg"])
+        prior_ppg = float(cfg["prior_ppg"]) + rest_pts
+        prior_oppg = float(cfg["prior_oppg"]) - (rest_pts * 0.5)
         prior_pace = float(cfg["prior_pace"])
         return {
-            "ppg": prior_ppg,
-            "oppg": prior_oppg,
+            "ppg": round(prior_ppg, 2),
+            "oppg": round(prior_oppg, 2),
             "pace": prior_pace,
             "ortg": round((prior_ppg / max(prior_pace, 50.0)) * 100.0, 2),
             "drtg": round((prior_oppg / max(prior_pace, 50.0)) * 100.0, 2),
+            "rest_conf": rest_conf,
+            "form_delta": 0.0,
             "sample_size": float(len(rows)),
         }
 
-    recent = rows[-15:]
-    n = float(len(recent))
-    ppg = sum(r["for_pts"] for r in recent) / n
-    oppg = sum(r["against_pts"] for r in recent) / n
-    pace = sum(r["est_pace"] for r in recent) / n
-    ortg = (ppg / max(pace, 50.0)) * 100.0
-    drtg = (oppg / max(pace, 50.0)) * 100.0
+    recent_15 = rows[-15:]
+    n15 = float(len(recent_15))
+    base_ppg = sum(r["for_pts"] for r in recent_15) / n15
+    base_oppg = sum(r["against_pts"] for r in recent_15) / n15
+    pace = sum(r["est_pace"] for r in recent_15) / n15
+
+    # Son 5 maclik kisa vadeli form ivmesi (%65 uzun vade + %35 son 5 mac)
+    recent_5 = rows[-5:]
+    n5 = float(len(recent_5))
+    form5_ppg = sum(r["for_pts"] for r in recent_5) / n5
+    form5_oppg = sum(r["against_pts"] for r in recent_5) / n5
+
+    blended_ppg = (base_ppg * 0.65) + (form5_ppg * 0.35) + rest_pts
+    blended_oppg = (base_oppg * 0.65) + (form5_oppg * 0.35) - (rest_pts * 0.5)
+    form_delta = (form5_ppg - form5_oppg) - (base_ppg - base_oppg)
+
+    ortg = (blended_ppg / max(pace, 50.0)) * 100.0
+    drtg = (blended_oppg / max(pace, 50.0)) * 100.0
 
     return {
-        "ppg": round(ppg, 2),
-        "oppg": round(oppg, 2),
+        "ppg": round(blended_ppg, 2),
+        "oppg": round(blended_oppg, 2),
         "pace": round(pace, 2),
         "ortg": round(ortg, 2),
         "drtg": round(drtg, 2),
-        "sample_size": n,
+        "rest_conf": rest_conf,
+        "form_delta": round(form_delta, 2),
+        "sample_size": n15,
     }
 
 
-def _evaluate_match_selections(
+def _evaluate_single_best_selection(
     home_m: dict[str, float],
     away_m: dict[str, float],
     cfg: dict[str, Any],
-) -> list[dict[str, Any]]:
+) -> dict[str, Any] | None:
+    """Genis pazar havuzundan form + dinlenme + siki marj filtresiyle mac basina TEK en guclu sinyali uretir."""
     pace = max(
         float(cfg["min_pace"]),
         min(float(cfg["max_pace"]), (home_m["pace"] + away_m["pace"]) * 0.5),
@@ -216,31 +256,127 @@ def _evaluate_match_selections(
     m_std = float(cfg["margin_std"])
     t_std = float(cfg["total_std"])
 
+    # Dinlenme farki (pozitifse ev sahibi daha dinck, negatifse deplasman daha dinck)
+    rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
+    form_edge = float(home_m.get("form_delta", 0.0)) - float(away_m.get("form_delta", 0.0))
+
     candidates: list[dict[str, Any]] = []
 
-    if abs(margin) >= 2.5:
+    # 1. Mac Sonucu (MS1 / MS2) - Siki marj: en az 4.5 sayi fark beklentisi
+    if abs(margin) >= 4.5:
+        side_sign = 1.0 if margin > 0 else -1.0
         code = "MS1" if margin > 0 else "MS2"
         prob = _normal_cdf(abs(margin) / m_std)
-        score = min(100, max(50, int(round(prob * 100))))
-        candidates.append({"selection_code": code, "line": None, "model_prob": prob, "score": score})
+        alignment_bonus = (rest_edge * side_sign * 1.2) + max(-3.0, min(3.0, form_edge * side_sign * 0.4))
+        score = min(100, max(50, int(round(prob * 100 + alignment_bonus))))
+        candidates.append(
+            {
+                "selection_code": code,
+                "line": None,
+                "edge": abs(margin),
+                "model_prob": prob,
+                "score": score,
+            }
+        )
 
-        iy_code = "IY1" if margin > 0 else "IY2"
-        iy_prob = _normal_cdf((abs(margin) * 0.55) / (m_std * 0.72))
+    # 2. Handikap (HMS1 / HMS2) - 0.5'lik cizgiye gore en az 3.0 puan marj
+    if abs(margin) >= 4.0:
+        if margin > 0:
+            handicap_line = -math.floor(margin * 2.0) / 2.0
+            if handicap_line == 0.0:
+                handicap_line = -2.5
+            edge_h = abs(margin + handicap_line)
+            code_h = "HMS1"
+            side_sign = 1.0
+        else:
+            handicap_line = math.floor(abs(margin) * 2.0) / 2.0
+            if handicap_line == 0.0:
+                handicap_line = -2.5
+            edge_h = abs(-margin + handicap_line)
+            code_h = "HMS2"
+            side_sign = -1.0
+
+        if edge_h >= 3.0:
+            prob_h = _normal_cdf(edge_h / m_std)
+            score_h = min(100, max(50, int(round(prob_h * 100 + form_edge * side_sign * 0.3))))
+            candidates.append(
+                {
+                    "selection_code": code_h,
+                    "line": handicap_line,
+                    "edge": edge_h,
+                    "model_prob": prob_h,
+                    "score": score_h,
+                }
+            )
+
+    # 3. Ilk Yari Taraf (IY1 / IY2) - Ilk yari fark beklentisi en az 2.8 sayi
+    exp_iy_margin = margin * 0.54
+    if abs(exp_iy_margin) >= 2.8:
+        iy_code = "IY1" if exp_iy_margin > 0 else "IY2"
+        iy_prob = _normal_cdf(abs(exp_iy_margin) / (m_std * 0.68))
         iy_score = min(100, max(50, int(round(iy_prob * 100))))
-        candidates.append({"selection_code": iy_code, "line": None, "model_prob": iy_prob, "score": iy_score})
+        candidates.append(
+            {
+                "selection_code": iy_code,
+                "line": None,
+                "edge": abs(exp_iy_margin),
+                "model_prob": iy_prob,
+                "score": iy_score,
+            }
+        )
 
+    # 4. Ilk Yari Handikap (HIY1 / HIY2) - En az 2.2 puan marj
+    if abs(exp_iy_margin) >= 2.5:
+        if exp_iy_margin > 0:
+            hiy_line = -math.floor(exp_iy_margin * 2.0) / 2.0
+            if hiy_line == 0.0:
+                hiy_line = -1.5
+            edge_hiy = abs(exp_iy_margin + hiy_line)
+            code_hiy = "HIY1"
+        else:
+            hiy_line = math.floor(abs(exp_iy_margin) * 2.0) / 2.0
+            if hiy_line == 0.0:
+                hiy_line = -1.5
+            edge_hiy = abs(-exp_iy_margin + hiy_line)
+            code_hiy = "HIY2"
+
+        if edge_hiy >= 2.2:
+            prob_hiy = _normal_cdf(edge_hiy / (m_std * 0.68))
+            score_hiy = min(100, max(50, int(round(prob_hiy * 100))))
+            candidates.append(
+                {
+                    "selection_code": code_hiy,
+                    "line": hiy_line,
+                    "edge": edge_hiy,
+                    "model_prob": prob_hiy,
+                    "score": score_hiy,
+                }
+            )
+
+    # 5. Toplam Sayi (ALT / UST) - En az 4.5 sayi marj (0.5 adimli cizgiye gore)
     line_tot = round(total * 2.0) / 2.0
     diff_tot = abs(total - line_tot)
-    if diff_tot >= 1.5:
+    if diff_tot >= 4.5:
         tot_code = "UST" if total > line_tot else "ALT"
         tot_prob = _normal_cdf(diff_tot / t_std)
         tot_score = min(100, max(50, int(round(tot_prob * 100))))
-        candidates.append({"selection_code": tot_code, "line": line_tot, "model_prob": tot_prob, "score": tot_score})
+        candidates.append(
+            {
+                "selection_code": tot_code,
+                "line": line_tot,
+                "edge": diff_tot,
+                "model_prob": tot_prob,
+                "score": tot_score,
+            }
+        )
 
-    # Gercekci filtre: model olasiligi en az %62, mac basina en guclu 2 secim
-    filtered = [c for c in candidates if float(c["model_prob"]) >= 0.62]
-    filtered.sort(key=lambda x: float(x["model_prob"]), reverse=True)
-    return filtered[:2]
+    # Siki olasilik filtresi (%65+) ve mac basina TEK en guclu secim
+    valid = [c for c in candidates if float(c["model_prob"]) >= 0.65]
+    if not valid:
+        return None
+
+    valid.sort(key=lambda x: (float(x["score"]), float(x["model_prob"]), float(x["edge"])), reverse=True)
+    return valid[0]
 
 
 def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> bool | None:
@@ -316,8 +452,21 @@ def _print_block(title: str, records: list[dict[str, Any]], stake: float) -> Non
     print(f"Simule K/Z (@1.85x) : {s['pnl_185']:+.2f} TL (Basabas: %54.1)")
 
 
+def _print_market_breakdown(records: list[dict[str, Any]], stake: float) -> None:
+    print("\n--- Pazar Bazli Performans ---")
+    codes = sorted({str(r["code"]) for r in records})
+    for code in codes:
+        sub = [r for r in records if r["code"] == code]
+        w = sum(1 for r in sub if r["won"])
+        l = len(sub) - w
+        n = len(sub)
+        rate = (w / n * 100.0) if n > 0 else 0.0
+        pnl = sum(_calc_pnl_for_odd(r["won"], stake, DEFAULT_ODDS_BY_MARKET.get(code, 1.70)) for r in sub)
+        print(f"{code:<10}: {n:>3} sinyal | {w:>3}W / {l:>3}L | Basari: %{rate:>5.1f} | Pazar K/Z: {pnl:>+8.2f} TL")
+
+
 def _print_tier_breakdown(records: list[dict[str, Any]], stake: float) -> None:
-    print("\n--- Guven Derecesine Gore Kirilim (Tum Ligler) ---")
+    print("\n--- Guven Derecesine Gore Kirilim (Mac Basina Tek Sinyal) ---")
     tiers = [
         ("90+ Guven", 90),
         ("80+ Guven", 80),
@@ -335,7 +484,7 @@ def _print_tier_breakdown(records: list[dict[str, Any]], stake: float) -> None:
         )
         pnl_165 = sum(_calc_pnl_for_odd(r["won"], stake, 1.65) for r in sub)
         print(
-            f"{label:<11}: {n:>3} sinyal | {w:>3}W / {l:>3}L | "
+            f"{label:<11}: {n:>3} mac | {w:>3}W / {l:>3}L | "
             f"Basari: %{rate:>5.1f} | Pazar K/Z: {pnl_real:>+8.2f} TL | @1.65 K/Z: {pnl_165:>+8.2f} TL"
         )
 
@@ -351,6 +500,10 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
         "NBA": defaultdict(list),
         "EUROLEAGUE": defaultdict(list),
     }
+    last_game_dt_by_league_team: dict[str, dict[str, datetime]] = {
+        "NBA": {},
+        "EUROLEAGUE": {},
+    }
     records: list[dict[str, Any]] = []
 
     for g in all_games:
@@ -360,27 +513,28 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
         away_name = g["away_name"]
         home_pts = g["home_pts"]
         away_pts = g["away_pts"]
+        game_dt = g["start_dt"]
+
         team_hist = history_by_league_team[league]
+        last_dt_map = last_game_dt_by_league_team[league]
 
-        home_m = _build_prior_team_metrics(home_name, league, team_hist)
-        away_m = _build_prior_team_metrics(away_name, league, team_hist)
+        home_m = _build_prior_team_metrics(home_name, league, game_dt, team_hist, last_dt_map)
+        away_m = _build_prior_team_metrics(away_name, league, game_dt, team_hist, last_dt_map)
 
-        selected = _evaluate_match_selections(home_m, away_m, cfg)
-
-        for sel in selected:
-            won_val = _selection_won(sel, home_pts, away_pts)
-            if won_val is None:
-                continue
-            records.append(
-                {
-                    "league": league,
-                    "match_id": g["match_id"],
-                    "code": str(sel.get("selection_code", "")),
-                    "score": int(sel.get("score", 0)),
-                    "prob": float(sel.get("model_prob", 0.0)),
-                    "won": bool(won_val),
-                }
-            )
+        best_sel = _evaluate_single_best_selection(home_m, away_m, cfg)
+        if best_sel is not None:
+            won_val = _selection_won(best_sel, home_pts, away_pts)
+            if won_val is not None:
+                records.append(
+                    {
+                        "league": league,
+                        "match_id": g["match_id"],
+                        "code": str(best_sel.get("selection_code", "")),
+                        "score": int(best_sel.get("score", 0)),
+                        "prob": float(best_sel.get("model_prob", 0.0)),
+                        "won": bool(won_val),
+                    }
+                )
 
         est_game_pace = max(
             float(cfg["min_pace"]),
@@ -403,6 +557,8 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
                 "est_pace": actual_poss,
             }
         )
+        last_dt_map[_norm_team(home_name)] = game_dt
+        last_dt_map[_norm_team(away_name)] = game_dt
 
     print(
         f"\n[BACKTEST] Son {days_back} gunde tamamlanmis "
@@ -411,9 +567,10 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
     print("==========================================================")
 
     overall = _summarize_records(records, stake)
-    _print_block("GENEL (NBA + EUROLEAGUE)", records, stake)
+    _print_block("GENEL (NBA + EUROLEAGUE - MAC BASINA TEK SINYAL)", records, stake)
     _print_block("NBA", [r for r in records if r["league"] == "NBA"], stake)
     _print_block("EUROLEAGUE", [r for r in records if r["league"] == "EUROLEAGUE"], stake)
+    _print_market_breakdown(records, stake)
     _print_tier_breakdown(records, stake)
 
     print("\n==========================================================")
