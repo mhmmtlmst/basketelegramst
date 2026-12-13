@@ -12,6 +12,20 @@ EL_CANDIDATE_BASES = [
 ]
 
 
+def _default_el_metrics() -> TeamMetrics:
+    return TeamMetrics(
+        pace=71.0,
+        ortg=112.0,
+        drtg=111.5,
+        efg_pct=0.525,
+        tov_pct=0.145,
+        orb_pct=0.285,
+        drb_pct=0.715,
+        ft_rate=0.24,
+        first_half_net_rtg=0.0,
+    )
+
+
 def _resolve_season_and_base() -> tuple[str, str]:
     for base in EL_CANDIDATE_BASES:
         try:
@@ -28,7 +42,7 @@ def _resolve_season_and_base() -> tuple[str, str]:
                     return sorted(codes)[-1], base
         except Exception as exc:
             print(f"[EUROLEAGUE] {base}/seasons kontrol hatasi: {exc}")
-    return "E2025", EL_CANDIDATE_BASES[0]
+    return "E2026", EL_CANDIDATE_BASES[0]
 
 
 def _fetch_el_team_metrics(base_url: str, season_code: str) -> dict[str, TeamMetrics]:
@@ -101,7 +115,7 @@ def _fetch_el_team_metrics(base_url: str, season_code: str) -> dict[str, TeamMet
         except Exception as exc:
             print(f"[EUROLEAGUE] {url} hata: {exc}")
 
-    print("[EUROLEAGUE] Uygun istatistik ucu bulunamadi.")
+    print("[EUROLEAGUE] Uygun istatistik ucu bulunamadi, varsayilan metriklerle devam edilecek.")
     return {}
 
 
@@ -128,14 +142,9 @@ def _fetch_el_games(base_url: str, season_code: str) -> list[dict]:
 def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
     season_code, base_url = _resolve_season_and_base()
     team_metrics = _fetch_el_team_metrics(base_url, season_code)
-    if not team_metrics:
-        return []
-
     games = _fetch_el_games(base_url, season_code)
-    if not games:
-        return []
-
     odds_events = fetch_odds_events("basketball_euroleague")
+
     records: list[MatchRecord] = []
 
     for g in games:
@@ -163,10 +172,8 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
         home_name = str(local_team.get("name") or local_team.get("tvCode") or h_code).strip()
         away_name = str(road_team.get("name") or road_team.get("tvCode") or a_code).strip()
 
-        h_metrics = team_metrics.get(h_code) or team_metrics.get(home_name.upper())
-        a_metrics = team_metrics.get(a_code) or team_metrics.get(away_name.upper())
-        if not h_metrics or not a_metrics:
-            continue
+        h_metrics = team_metrics.get(h_code) or team_metrics.get(home_name.upper()) or _default_el_metrics()
+        a_metrics = team_metrics.get(a_code) or team_metrics.get(away_name.upper()) or _default_el_metrics()
 
         quotes = extract_quotes_for_match(odds_events, home_name, away_name, g_dt)
         if not quotes:
