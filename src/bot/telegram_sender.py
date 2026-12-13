@@ -26,8 +26,9 @@ def format_signal_message(
             line_str = f" ({line_val:+g})"
 
         lines.append(
-            f"• <b>{sel['selection_code']}{line_str}</b> @ <code>{sel['odds']:.2f}</code> "
-            f"| Puan: <b>{sel['score']}/100</b> | EV: <code>{sel['expected_value']*100:+.1f}%</code> "
+            f"• <b>{sel['selection_code']}{line_str}</b> "
+            f"| Model Olasılığı: <code>%{sel['model_prob']*100:.1f}</code> "
+            f"| Güven: <b>{sel['score']}/100</b> "
             f"| Pay: <code>{stake_try:.0f} TL</code>"
         )
     return "\n".join(lines)
