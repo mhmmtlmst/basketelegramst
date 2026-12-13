@@ -19,14 +19,11 @@ def filter_selections(
     if qualified_80:
         chosen: list[ScoredSelection] = []
         seen_keys: set[str] = set()
-        limit = int(max_signals_per_match) if int(max_signals_per_match) > 0 else len(qualified_80)
         for item in qualified_80:
             key = f"{item.selection_code}|{item.line}"
             if key not in seen_keys:
                 seen_keys.add(key)
                 chosen.append(item)
-                if len(chosen) >= limit:
-                    break
         return chosen
 
     non_80_candidates = [
