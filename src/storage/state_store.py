@@ -1,49 +1,56 @@
+from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 
-def _default_tiers() -> dict[str, dict[str, Any]]:
-    return {
-        "90_plus": {"won": 0, "lost": 0, "settled": 0, "win_rate_pct": 0.0},
-        "80_plus": {"won": 0, "lost": 0, "settled": 0, "win_rate_pct": 0.0},
-        "70_plus": {"won": 0, "lost": 0, "settled": 0, "win_rate_pct": 0.0},
-    }
-
-
 def _default_state() -> dict[str, Any]:
     return {
-        "bot_name": "basketelegramst",
-        "last_run_utc": None,
         "signals": {},
-        "stats": {
-            "won": 0,
-            "lost": 0,
-            "settled": 0,
-            "win_rate_pct": 0.0,
-            "by_confidence": _default_tiers(),
-        },
+        "stats": {},
+        "last_run_utc": None,
     }
 
 
-def load_state(path: str = "data/signals_state.json") -> dict[str, Any]:
-    p = Path(path)
-    if not p.exists():
+def load_state(path: str | Path = "data/signals_state.json") -> dict[str, Any]:
+    state_path = Path(path)
+    if not state_path.exists():
         return _default_state()
-    data = json.loads(p.read_text(encoding="utf-8"))
-    base = _default_state()
-    base.update(data)
-    if "stats" not in base or not isinstance(base["stats"], dict):
-        base["stats"] = _default_state()["stats"]
-    if "by_confidence" not in base["stats"] or not isinstance(base["stats"]["by_confidence"], dict):
-        base["stats"]["by_confidence"] = _default_tiers()
-    for tier_key, tier_def in _default_tiers().items():
-        if tier_key not in base["stats"]["by_confidence"]:
-            base["stats"]["by_confidence"][tier_key] = dict(tier_def)
-    return base
+
+    try:
+        raw_text = state_path.read_text(encoding="utf-8").strip()
+        if not raw_text:
+            return _default_state()
+        parsed = json.loads(raw_text)
+        if not isinstance(parsed, dict):
+            return _default_state()
+    except Exception:
+        return _default_state()
+
+    state = _default_state()
+    if isinstance(parsed.get("signals"), dict):
+        state["signals"] = parsed["signals"]
+    if isinstance(parsed.get("stats"), dict):
+        state["stats"] = parsed["stats"]
+    if isinstance(parsed.get("last_run_utc"), str) or parsed.get("last_run_utc") is None:
+        state["last_run_utc"] = parsed.get("last_run_utc")
+    return state
 
 
-def save_state(state: dict[str, Any], path: str = "data/signals_state.json") -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+def save_state(state: dict[str, Any], path: str | Path = "data/signals_state.json") -> None:
+    state_path = Path(path)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+
+    payload: dict[str, Any] = {
+        "signals": state.get("signals") if isinstance(state.get("signals"), dict) else {},
+        "stats": state.get("stats") if isinstance(state.get("stats"), dict) else {},
+        "last_run_utc": state.get("last_run_utc") or datetime.now(timezone.utc).isoformat(),
+    }
+
+    tmp_path = state_path.with_suffix(f"{state_path.suffix}.tmp")
+    tmp_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    os.replace(tmp_path, state_path)
