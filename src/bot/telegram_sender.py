@@ -23,12 +23,14 @@ def format_signal_message(
     selections: list[dict],
     stake_try: float,
     stats: dict,
+    stake_pct: float = 2.0,
 ) -> str:
     margin_label = _format_margin_label(
         float(match_info["expected_margin_home"]),
         str(match_info["home_name"]),
         str(match_info["away_name"]),
     )
+    bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
 
     header = (
         f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b> ({match_info['target_window']})\n"
@@ -37,6 +39,7 @@ def format_signal_message(
         f"📊 Beklenen Fark: <b>{margin_label}</b>\n"
         f"🔢 Toplam: <code>{match_info['expected_total_points']:.1f}</code> | "
         f"Tempo: <code>{match_info['expected_pace']:.1f}</code>\n"
+        f"💼 Kasa Payı: <b>%{stake_pct:.1f}</b> | Kasa Etkisi: <b>%{bankroll_delta_pct:+.2f}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
     )
     lines = [header]
@@ -53,7 +56,7 @@ def format_signal_message(
             f"• <b>{sel['selection_code']}{line_str}</b> "
             f"| Model Olasılığı: <code>%{sel['model_prob']*100:.1f}</code> "
             f"| Güven: <b>{sel['score']}/100</b> "
-            f"| Pay: <code>{stake_try:.0f} TL</code>"
+            f"| Pay: <b>%{stake_pct:.1f}</b> <code>({stake_try:.0f} TL)</code>"
         )
 
     by_conf = stats.get("by_confidence", {})
