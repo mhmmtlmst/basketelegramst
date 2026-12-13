@@ -45,7 +45,7 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "prior_pace": 98.5,
         "min_pace": 80.0,
         "max_pace": 115.0,
-        "home_court_pts": 1.8,
+        "home_court_pts": 1.1,
         "margin_std": 11.5,
         "total_std": 12.0,
         "half_periods": 2,
@@ -61,7 +61,7 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "prior_pace": 71.5,
         "min_pace": 60.0,
         "max_pace": 86.0,
-        "home_court_pts": 2.2,
+        "home_court_pts": 1.6,
         "margin_std": 9.8,
         "total_std": 10.5,
         "half_periods": 2,
@@ -279,29 +279,34 @@ def _build_prior_team_metrics(
 
 
 def _qualifies_80_plus(item: dict[str, Any]) -> bool:
-    """80+ guven bandina yalnizca marji ve olasiligi saglam seceneklerin girmesini saglar."""
+    """
+    80+ guven bandini ~%80 isabet seviyesine tasimak icin
+    yalnizca yuksek marj + yuksek olasilik tasiyan sinyalleri 80+ olarak isaretler.
+    """
     code = str(item.get("selection_code", ""))
     edge = float(item.get("edge", 0.0))
     prob = float(item.get("model_prob", 0.0))
     score = int(item.get("score", 0))
 
-    if score < 80 or prob < 0.72:
+    if score < 80:
         return False
 
-    # Dusuk verimli kalan pazarlarda 80+ bandina girebilmek icin daha yuksek marj sart
-    if code == "IY1":
-        return edge >= 4.0 and prob >= 0.78
-    if code == "MS1":
-        return edge >= 8.0 and prob >= 0.76
-    if code in {"HMS1", "IY2"}:
-        return edge >= 4.5 and prob >= 0.78
+    if score >= 90 and prob >= 0.80:
+        return True
+
     if code == "HMS2":
-        return edge >= 3.2
-    if code in {"HIY1", "HIY2"}:
-        return edge >= 2.5
+        return edge >= 5.5 and prob >= 0.76
+    if code == "MS2":
+        return edge >= 7.0 and prob >= 0.78
+    if code == "MS1":
+        return edge >= 10.5 and prob >= 0.82
+    if code == "HIY2":
+        return edge >= 4.0 and prob >= 0.78
+    if code in {"IY1", "IY2", "HMS1", "HIY1"}:
+        return edge >= 6.5 and prob >= 0.84
     if code in {"ALT", "UST"}:
-        return edge >= 4.5
-    return edge >= 3.0
+        return edge >= 7.5 and prob >= 0.80
+    return False
 
 
 def _evaluate_match_selections(
@@ -311,28 +316,29 @@ def _evaluate_match_selections(
 ) -> list[dict[str, Any]]:
     """
     1) Her mac icin en az 1 sinyal dondurur (zorunlu sinyal korunur).
-    2) 80+ guven puanli ve kalite sartini gecen birden fazla secenek varsa hepsini ekler.
+    2) 80+ guven puanli ve yuksek isabet barajini gecen birden fazla secenek varsa hepsini ekler.
     """
     pace = max(
         float(cfg["min_pace"]),
         min(float(cfg["max_pace"]), (home_m["pace"] + away_m["pace"]) * 0.5),
     )
     base_rtg = (float(cfg["prior_ppg"]) / max(float(cfg["prior_pace"]), 50.0)) * 100.0
-    hc = float(cfg["home_court_pts"])
+    rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
+
+    # Ev sahibi avantaji: taban deger + dinlenme farkina gore sinirli ayar
+    hc = max(0.0, float(cfg["home_court_pts"]) + (rest_edge * 0.15))
 
     exp_home = (home_m["ortg"] * away_m["drtg"] / max(base_rtg, 50.0)) * (pace / 100.0) + hc
     exp_away = (away_m["ortg"] * home_m["drtg"] / max(base_rtg, 50.0)) * (pace / 100.0) - hc
     margin = exp_home - exp_away
     total = exp_home + exp_away
 
-    h1_home_est = ((home_m.get("h1_ppg", exp_home * 0.49) + away_m.get("h1_oppg", exp_away * 0.49)) * 0.5) + (hc * 0.45)
-    h1_away_est = ((away_m.get("h1_ppg", exp_away * 0.49) + home_m.get("h1_oppg", exp_home * 0.49)) * 0.5) - (hc * 0.45)
+    h1_home_est = ((home_m.get("h1_ppg", exp_home * 0.49) + away_m.get("h1_oppg", exp_away * 0.49)) * 0.5) + (hc * 0.40)
+    h1_away_est = ((away_m.get("h1_ppg", exp_away * 0.49) + home_m.get("h1_oppg", exp_home * 0.49)) * 0.5) - (hc * 0.40)
     exp_iy_margin = (h1_home_est - h1_away_est) * 0.65 + (margin * 0.52) * 0.35
 
     m_std = float(cfg["margin_std"])
     t_std = float(cfg["total_std"])
-
-    rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
     form_edge = float(home_m.get("form_delta", 0.0)) - float(away_m.get("form_delta", 0.0))
 
     candidates: list[dict[str, Any]] = []
@@ -437,7 +443,6 @@ def _evaluate_match_selections(
         }
     )
 
-    # 80+ bandina girmeyen ama en yuksek olasilik/marj veren adaylari one cikar
     qualified_80 = [c for c in candidates if _qualifies_80_plus(c)]
     qualified_80.sort(
         key=lambda x: (int(x["score"]), float(x["model_prob"]), float(x["edge"])),
@@ -446,27 +451,28 @@ def _evaluate_match_selections(
 
     non_80_sorted = sorted(
         [c for c in candidates if not _qualifies_80_plus(c)],
-        key=lambda x: (float(x["model_prob"]), float(x["edge"])),
+        key=lambda x: (
+            1 if x["selection_code"] in {"HMS2", "MS2", "HIY2"} else 0,
+            float(x["model_prob"]),
+            float(x["edge"]),
+        ),
         reverse=True,
     )
-    # 80+ aday cikmayan maclarda en guclu secimin puanini 79'da sabitleyerek 80+ bandini kirletmeyelim
     best_fallback = dict(non_80_sorted[0])
     if int(best_fallback["score"]) >= 80:
         best_fallback["score"] = 79
 
-    chosen: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
-
     if qualified_80:
+        chosen: list[dict[str, Any]] = []
+        seen_keys: set[str] = set()
         for item in qualified_80:
             key = f"{item['selection_code']}|{item['line']}"
             if key not in seen_keys:
                 seen_keys.add(key)
                 chosen.append(item)
-    else:
-        chosen.append(best_fallback)
+        return chosen
 
-    return chosen
+    return [best_fallback]
 
 
 def _selection_won(
