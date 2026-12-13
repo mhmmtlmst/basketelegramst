@@ -5,6 +5,7 @@ def format_signal_message(
     match_info: dict,
     selections: list[dict],
     stake_try: float,
+    stats: dict,
 ) -> str:
     header = (
         f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b> ({match_info['target_window']})\n"
@@ -31,33 +32,37 @@ def format_signal_message(
             f"| Güven: <b>{sel['score']}/100</b> "
             f"| Pay: <code>{stake_try:.0f} TL</code>"
         )
+
+    settled = int(stats.get("settled", 0))
+    won = int(stats.get("won", 0))
+    lost = int(stats.get("lost", 0))
+    win_rate = float(stats.get("win_rate_pct", 0.0))
+
+    if settled > 0:
+        perf_line = (
+            f"\n━━━━━━━━━━━━━━━━━━━━\n"
+            f"📈 Sistem Başarısı: <b>%{win_rate:.1f}</b> ({won}W / {lost}L — {settled} sonuçlanan)"
+        )
+    else:
+        perf_line = (
+            f"\n━━━━━━━━━━━━━━━━━━━━\n"
+            f"📈 Sistem Başarısı: <b>Henüz sonuçlanan maç yok</b> (0W / 0L)"
+        )
+
+    lines.append(perf_line)
     return "\n".join(lines)
 
 
-def send_signal_with_buttons(
+def send_signal_message(
     bot_token: str,
     chat_id: str,
-    signal_id: str,
     text: str,
 ) -> dict:
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-    keyboard = {
-        "inline_keyboard": [
-            [
-                {"text": "✅ Aldım", "callback_data": f"ACT|TAKEN|{signal_id}"},
-                {"text": "⏭️ Pas Geçtim", "callback_data": f"ACT|PASSED|{signal_id}"},
-            ],
-            [
-                {"text": "🏆 Kazandı", "callback_data": f"RES|WON|{signal_id}"},
-                {"text": "❌ Kaybetti", "callback_data": f"RES|LOST|{signal_id}"},
-            ],
-        ]
-    }
     payload = {
         "chat_id": chat_id,
         "text": text,
         "parse_mode": "HTML",
-        "reply_markup": keyboard,
     }
     resp = requests.post(url, json=payload, timeout=15)
     resp.raise_for_status()
