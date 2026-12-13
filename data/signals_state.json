@@ -1,7 +1,6 @@
 {
   "bot_name": "basketelegramst",
-  "last_run_utc": "2026-12-13T19:58:45.148813+00:00",
-  "processed_updates_offset": 0,
+  "last_run_utc": "2026-12-13T20:08:57.724629+00:00",
   "signals": {
     "NBA_401910098|IY2_MS2": {
       "match_id": "NBA_401910098",
@@ -138,5 +137,12 @@
         "stake_try": 600.0
       }
     }
-  }
+  },
+  "stats": {
+    "won": 0,
+    "lost": 0,
+    "settled": 0,
+    "win_rate_pct": 0.0
+  },
+  "processed_updates_offset": 0
 }
