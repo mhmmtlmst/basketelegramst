@@ -7,12 +7,12 @@ from src.adapters.euroleague import fetch_euroleague_matches
 from src.adapters.nba import fetch_nba_matches
 from src.bot.telegram_sender import format_signal_message, send_signal_with_buttons
 from src.engine.filters import filter_selections
-from src.engine.markets import MarketInput, score_selection
+from src.engine.markets import evaluate_all_markets
 from src.engine.projection import MatchProjection, TeamInput, build_projection
 from src.storage.state_store import load_state, save_state
 
 
-def _team_to_input(team, is_nba: bool) -> TeamInput:
+def _team_to_input(team) -> TeamInput:
     missing_impact = sum(p.impact_rating for p in team.missing_players)
     return TeamInput(
         name=team.name,
@@ -51,27 +51,20 @@ def run() -> None:
     matches.extend(fetch_nba_matches(now_utc, tz_name))
     print(f"[PIPELINE] Analiz edilecek mac sayisi: {len(matches)}")
 
+    sent_count = 0
     for match in matches:
         league_cfg = cfg["leagues"][match.league]
         is_nba = match.league == "NBA"
 
-        home_in = _team_to_input(match.home_team, is_nba)
-        away_in = _team_to_input(match.away_team, is_nba)
+        home_in = _team_to_input(match.home_team)
+        away_in = _team_to_input(match.away_team)
         proj: MatchProjection = build_projection(home_in, away_in, match.regulation_minutes)
 
-        scored = [
-            score_selection(
-                MarketInput(selection_code=q.selection_code, odds=q.odds, line=q.line),
-                proj,
-                is_nba,
-            )
-            for q in match.quotes
-        ]
-
+        scored = evaluate_all_markets(proj, is_nba)
         picked = filter_selections(
             scored,
             min_score=int(league_cfg["min_score"]),
-            min_ev=float(league_cfg["min_ev"]),
+            min_prob=float(league_cfg["min_prob"]),
             max_signals_per_match=int(league_cfg["max_signals_per_match"]),
         )
         if not picked:
@@ -96,6 +89,7 @@ def run() -> None:
 
         if bot_token and chat_id:
             send_signal_with_buttons(bot_token, chat_id, sig_key, msg_text)
+            sent_count += 1
 
         state["signals"][sig_key] = {
             "match_id": match.match_id,
@@ -110,6 +104,7 @@ def run() -> None:
             },
         }
 
+    print(f"[PIPELINE] Gonderilen yeni sinyal karti sayisi: {sent_count}")
     state["last_run_utc"] = now_utc.isoformat()
     save_state(state, "data/signals_state.json")
 
