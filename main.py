@@ -7,29 +7,57 @@ from src.adapters.euroleague import fetch_euroleague_matches
 from src.adapters.nba import fetch_nba_matches
 from src.bot.telegram_sender import format_signal_message, send_signal_message
 from src.engine.filters import filter_selections
+from src.engine.live_metrics import build_backtest_aligned_team_metrics, build_league_histories
 from src.engine.markets import evaluate_all_markets
 from src.engine.projection import MatchProjection, TeamInput, build_projection
 from src.engine.settlement import settle_signals_and_update_stats
 from src.storage.state_store import load_state, save_state
 
 
-def _team_to_input(team) -> TeamInput:
+def _parse_match_dt(start_time_utc: str | None, fallback_utc: datetime) -> datetime:
+    if not start_time_utc:
+        return fallback_utc
+    try:
+        dt = datetime.fromisoformat(str(start_time_utc).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return fallback_utc
+
+
+def _team_to_input(
+    team,
+    league: str,
+    game_dt: datetime,
+    team_hist: dict,
+    last_dt_map: dict,
+) -> TeamInput:
     missing_impact = sum(p.impact_rating for p in team.missing_players)
+    aligned = build_backtest_aligned_team_metrics(
+        team.name,
+        league,
+        game_dt,
+        team_hist,
+        last_dt_map,
+    )
     return TeamInput(
         name=team.name,
         side=team.side,
-        pace=team.metrics.pace,
-        ortg=team.metrics.ortg,
-        drtg=team.metrics.drtg,
+        pace=aligned["pace"],
+        ortg=aligned["ortg"],
+        drtg=aligned["drtg"],
         efg_pct=team.metrics.efg_pct,
         tov_pct=team.metrics.tov_pct,
         orb_pct=team.metrics.orb_pct,
         ft_rate=team.metrics.ft_rate,
-        first_half_net_rtg=team.metrics.first_half_net_rtg,
+        first_half_net_rtg=round(aligned["ortg"] - aligned["drtg"], 2),
         rest_days=team.rest_days,
         is_back_to_back=team.is_back_to_back,
         travel_km=team.travel_km,
         missing_impact=missing_impact,
+        rest_conf=aligned["rest_conf"],
+        form_delta=aligned["form_delta"],
+        h1_ppg=aligned["h1_ppg"],
+        h1_oppg=aligned["h1_oppg"],
     )
 
 
@@ -58,6 +86,12 @@ def run() -> None:
         f"Kasa Etkisi: %{bankroll_delta_pct:+.2f}"
     )
 
+    history_by_league, last_dt_by_league = build_league_histories(
+        leagues=("NBA", "EUROLEAGUE"),
+        now_utc=now_utc,
+        days_back=90,
+    )
+
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
@@ -70,9 +104,12 @@ def run() -> None:
     for match in matches:
         league_cfg = cfg["leagues"][match.league]
         is_nba = match.league == "NBA"
+        game_dt = _parse_match_dt(match.start_time_utc, now_utc)
+        team_hist = history_by_league.get(match.league, {})
+        last_dt_map = last_dt_by_league.get(match.league, {})
 
-        home_in = _team_to_input(match.home_team)
-        away_in = _team_to_input(match.away_team)
+        home_in = _team_to_input(match.home_team, match.league, game_dt, team_hist, last_dt_map)
+        away_in = _team_to_input(match.away_team, match.league, game_dt, team_hist, last_dt_map)
         proj: MatchProjection = build_projection(home_in, away_in, match.regulation_minutes)
 
         scored = evaluate_all_markets(proj, is_nba)
