@@ -39,17 +39,24 @@ def run() -> None:
     now_utc = datetime.now(timezone.utc)
     state = load_state("data/signals_state.json")
 
-    stats = settle_signals_and_update_stats(state, now_utc)
-    print(
-        f"[STATS] Sonuclanmis: {stats['settled']} | "
-        f"Kazanc: {stats['won']} | Kayip: {stats['lost']} | "
-        f"Basari: %{stats['win_rate_pct']:.1f}"
-    )
-
     bankroll_cfg = cfg.get("bankroll", {})
     total_cash = float(bankroll_cfg.get("total_cash", 30000.0))
     base_stake_pct = float(bankroll_cfg.get("base_stake_pct", 0.02))
     stake_try = round(total_cash * base_stake_pct, 2)
+
+    stats = settle_signals_and_update_stats(
+        state,
+        now_utc,
+        total_cash=total_cash,
+        base_stake_pct=base_stake_pct,
+    )
+    bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
+    print(
+        f"[STATS] Sonuclanmis: {stats['settled']} | "
+        f"Kazanc: {stats['won']} | Kayip: {stats['lost']} | "
+        f"Basari: %{stats['win_rate_pct']:.1f} | "
+        f"Kasa Etkisi: %{bankroll_delta_pct:+.2f}"
+    )
 
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -91,7 +98,13 @@ def run() -> None:
             "expected_pace": proj.expected_pace,
         }
         sel_dicts = [s.__dict__ for s in picked]
-        msg_text = format_signal_message(match_info, sel_dicts, stake_try, stats)
+        msg_text = format_signal_message(
+            match_info,
+            sel_dicts,
+            stake_try,
+            stats,
+            stake_pct=base_stake_pct * 100.0,
+        )
 
         if bot_token and chat_id:
             send_signal_message(bot_token, chat_id, msg_text)
@@ -106,8 +119,9 @@ def run() -> None:
         tracking_data = {
             "result": preserved_result,
             "stake_try": stake_try,
+            "stake_pct": round(base_stake_pct * 100.0, 2),
         }
-        for extra_key in ("settled_at_utc", "final_score"):
+        for extra_key in ("settled_at_utc", "final_score", "pnl_pct"):
             if extra_key in existing_tracking:
                 tracking_data[extra_key] = existing_tracking[extra_key]
 
