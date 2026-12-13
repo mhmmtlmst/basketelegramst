@@ -1,12 +1,37 @@
+from datetime import datetime
 import requests
+
+
+def _format_kickoff_tr(raw_kickoff: object) -> str:
+    text = str(raw_kickoff or "").strip()
+    if not text:
+        return "-"
+
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%d.%m.%Y %H:%M:%S",
+        "%d.%m.%Y %H:%M",
+        "%Y/%m/%d %H:%M",
+    ):
+        try:
+            return datetime.strptime(text, fmt).strftime("%d.%m.%Y %H:%M")
+        except ValueError:
+            continue
+
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return dt.strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return text
 
 
 def _format_margin_label(margin_home: float, home_name: str, away_name: str) -> str:
     if margin_home > 0.05:
-        return f"{home_name} +{margin_home:.1f}"
+        return f"{home_name} +{margin_home:.1f} farkla önde"
     if margin_home < -0.05:
-        return f"{away_name} +{abs(margin_home):.1f}"
-    return "0.0 (Denge)"
+        return f"{away_name} +{abs(margin_home):.1f} farkla önde"
+    return "0.0 (Başabaş / Denge)"
 
 
 def _fmt_tier(label: str, tier: dict) -> str:
@@ -25,22 +50,22 @@ def format_signal_message(
     stats: dict,
     stake_pct: float = 2.0,
 ) -> str:
-    _ = stake_try
+    _ = (stake_try, stats)
+    kickoff_tr = _format_kickoff_tr(match_info.get("kickoff_local"))
     margin_label = _format_margin_label(
         float(match_info["expected_margin_home"]),
         str(match_info["home_name"]),
         str(match_info["away_name"]),
     )
-    bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
 
     header = (
         f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b>\n"
         f"📌 <b>{match_info['home_name']} (1) vs {match_info['away_name']} (2)</b>\n"
-        f"🕒 Saat (TR): <code>{match_info['kickoff_local']}</code>\n"
+        f"🕒 Tarih / Saat (TR): <code>{kickoff_tr}</code>\n"
         f"📊 Beklenen Fark: <b>{margin_label}</b>\n"
-        f"🔢 Toplam: <code>{match_info['expected_total_points']:.1f}</code> | "
-        f"Tempo: <code>{match_info['expected_pace']:.1f}</code>\n"
-        f"💼 Kasa Payı: <b>%{stake_pct:.1f}</b> | Kasa Etkisi: <b>%{bankroll_delta_pct:+.2f}</b>\n"
+        f"🔢 Beklenen Toplam Sayı: <code>{match_info['expected_total_points']:.1f}</code> "
+        f"(İki takımın toplam sayısı) | Tempo: <code>{match_info['expected_pace']:.1f}</code>\n"
+        f"💼 Kasa Payı: <b>%{stake_pct:.1f}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
     )
     lines = [header]
