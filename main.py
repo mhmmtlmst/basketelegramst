@@ -175,7 +175,7 @@ def run() -> None:
             "stake_try": stake_try,
             "stake_pct": round(base_stake_pct * 100.0, 2),
         }
-        for extra_key in ("settled_at_utc", "final_score", "pnl_pct"):
+        for extra_key in ("settled_at_utc", "final_score", "bankroll_delta_pct"):
             if extra_key in existing_tracking:
                 tracking_data[extra_key] = existing_tracking[extra_key]
 
