@@ -163,7 +163,6 @@ def _compute_signal_bankroll_delta_pct(sig: dict[str, Any], won: bool, base_stak
 def settle_signals_and_update_stats(
     state: dict[str, Any],
     now_utc: datetime,
-    total_cash: float = 30000.0,
     base_stake_pct: float = 0.02,
 ) -> dict[str, Any]:
     signals: dict[str, Any] = state.get("signals", {})
@@ -301,7 +300,6 @@ def settle_signals_and_update_stats(
         "70_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 70]),
     }
 
-    effective_cash = round(total_cash * (1.0 + (total_bankroll_delta_pct / 100.0)), 2)
     stats = {
         "won": overall["won"],
         "lost": overall["lost"],
@@ -310,7 +308,6 @@ def settle_signals_and_update_stats(
         "selection_stats": selection_summary,
         "stake_pct": round(base_stake_pct * 100.0, 2),
         "bankroll_delta_pct": round(total_bankroll_delta_pct, 2),
-        "effective_cash": effective_cash,
         "by_confidence": by_conf,
     }
     state["stats"] = stats
