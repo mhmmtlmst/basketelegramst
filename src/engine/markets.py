@@ -42,7 +42,12 @@ def qualifies_80_plus(sel: ScoredSelection) -> bool:
     return False
 
 
-def evaluate_all_markets(proj: MatchProjection, is_nba: bool) -> list[ScoredSelection]:
+def evaluate_all_markets(
+    proj: MatchProjection,
+    is_nba: bool,
+    external_handicap_line: float | None = None,
+    external_total_line: float | None = None,
+) -> list[ScoredSelection]:
     m_std = 11.5 if is_nba else 9.8
     t_std = 12.0 if is_nba else 10.5
     fh_std = m_std * 0.68
@@ -72,18 +77,27 @@ def evaluate_all_markets(proj: MatchProjection, is_nba: bool) -> list[ScoredSele
         )
     )
 
-    if margin >= 0:
-        handicap_line = -math.floor(abs_m * 2.0) / 2.0
-        if handicap_line == 0.0:
-            handicap_line = -2.5
-        edge_h = abs(margin + handicap_line)
-        code_h = "HMS1"
+    if external_handicap_line is not None:
+        handicap_line = float(external_handicap_line)
+        if margin >= 0:
+            edge_h = abs(margin + handicap_line)
+            code_h = "HMS1"
+        else:
+            edge_h = abs(-margin + handicap_line)
+            code_h = "HMS2"
     else:
-        handicap_line = math.floor(abs_m * 2.0) / 2.0
-        if handicap_line == 0.0:
-            handicap_line = -2.5
-        edge_h = abs(-margin + handicap_line)
-        code_h = "HMS2"
+        if margin >= 0:
+            handicap_line = -math.floor(abs_m * 2.0) / 2.0
+            if handicap_line == 0.0:
+                handicap_line = -2.5
+            edge_h = abs(margin + handicap_line)
+            code_h = "HMS1"
+        else:
+            handicap_line = math.floor(abs_m * 2.0) / 2.0
+            if handicap_line == 0.0:
+                handicap_line = -2.5
+            edge_h = abs(-margin + handicap_line)
+            code_h = "HMS2"
 
     prob_h = _normal_cdf(max(edge_h, 0.5) / m_std)
     score_h = min(100, max(50, int(round(prob_h * 100 + form_edge * side_sign * 0.25))))
@@ -139,9 +153,15 @@ def evaluate_all_markets(proj: MatchProjection, is_nba: bool) -> list[ScoredSele
         )
     )
 
-    line_tot = round(total * 2.0) / 2.0
-    diff_tot = abs(total - line_tot)
-    tot_code = "UST" if total >= line_tot else "ALT"
+    if external_total_line is not None:
+        line_tot = float(external_total_line)
+        diff_tot = abs(total - line_tot)
+        tot_code = "UST" if total >= line_tot else "ALT"
+    else:
+        line_tot = round(total * 2.0) / 2.0
+        diff_tot = abs(total - line_tot)
+        tot_code = "UST" if total >= line_tot else "ALT"
+
     tot_prob = _normal_cdf(max(diff_tot, 0.5) / t_std)
     tot_score = min(100, max(50, int(round(tot_prob * 100))))
     candidates.append(
