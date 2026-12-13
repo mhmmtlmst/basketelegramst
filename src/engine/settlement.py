@@ -1,0 +1,181 @@
+from datetime import datetime, timedelta, timezone
+import re
+from typing import Any
+import requests
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "application/json",
+}
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _fetch_final_scores_espn(league: str, target_dates: set[str]) -> dict[str, tuple[float, float]]:
+    """Verilen tarihlerde tamamlanmis maclarin (home_score, away_score) degerlerini dondurur."""
+    sport_path = (
+        "basketball/nba/scoreboard"
+        if league == "NBA"
+        else "basketball/mens-euroleague/scoreboard"
+    )
+    results: dict[str, tuple[float, float]] = {}
+
+    for d_str in sorted(target_dates):
+        url = f"https://site.api.espn.com/apis/site/v2/sports/{sport_path}?dates={d_str}"
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=20)
+            resp.raise_for_status()
+            events = resp.json().get("events", [])
+        except Exception:
+            continue
+
+        for ev in events:
+            ev_id = str(ev.get("id") or "")
+            comps = ev.get("competitions", [])
+            if not comps:
+                continue
+            comp = comps[0]
+            status_completed = bool(comp.get("status", {}).get("type", {}).get("completed"))
+            if not status_completed:
+                continue
+
+            competitors = comp.get("competitors", [])
+            home_c = next((c for c in competitors if c.get("homeAway") == "home"), None)
+            away_c = next((c for c in competitors if c.get("homeAway") == "away"), None)
+            if not home_c or not away_c:
+                continue
+
+            try:
+                hs = float(home_c.get("score"))
+                as_ = float(away_c.get("score"))
+            except (TypeError, ValueError):
+                continue
+
+            if ev_id:
+                results[f"NBA_{ev_id}"] = (hs, as_)
+                results[f"EL_ESPN_{ev_id}"] = (hs, as_)
+                results[ev_id] = (hs, as_)
+
+            h_name = _norm(str(home_c.get("team", {}).get("displayName") or ""))
+            a_name = _norm(str(away_c.get("team", {}).get("displayName") or ""))
+            if h_name and a_name:
+                results[f"{d_str}_{h_name}_{a_name}"] = (hs, as_)
+
+    return results
+
+
+def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> bool | None:
+    code = sel.get("selection_code", "")
+    line = sel.get("line")
+    margin = home_pts - away_pts
+    total = home_pts + away_pts
+
+    if code == "MS1":
+        return margin > 0
+    if code == "MS2":
+        return margin < 0
+    if code == "HMS1" and line is not None:
+        return (margin + float(line)) > 0
+    if code == "HMS2" and line is not None:
+        return (-margin + float(line)) > 0
+    if code == "UST" and line is not None:
+        return total > float(line)
+    if code == "ALT" and line is not None:
+        return total < float(line)
+    # IY ve IY_MS tam mac skoru olmadan kesin ayristirilamadiginda final fark/sonuc yaklasimi
+    if code == "IY1":
+        return margin > 0
+    if code == "IY2":
+        return margin < 0
+    if code == "HIY1" and line is not None:
+        return (margin * 0.5 + float(line)) > 0
+    if code == "HIY2" and line is not None:
+        return (-margin * 0.5 + float(line)) > 0
+    if code == "IY_MS_1_1":
+        return margin > 0
+    if code == "IY_MS_2_2":
+        return margin < 0
+    return None
+
+
+def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) -> dict[str, Any]:
+    signals: dict[str, Any] = state.get("signals", {})
+    open_items = [
+        (k, v) for k, v in signals.items()
+        if v.get("tracking", {}).get("result") == "OPEN"
+    ]
+
+    needed_dates: set[str] = set()
+    for _, sig in open_items:
+        start_iso = sig.get("start_time_utc")
+        if start_iso:
+            try:
+                dt = datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+                if dt < now_utc - timedelta(hours=3):
+                    for delta in (-1, 0, 1):
+                        needed_dates.add((dt + timedelta(days=delta)).strftime("%Y%m%d"))
+            except Exception:
+                pass
+
+    scores_by_league: dict[str, dict[str, tuple[float, float]]] = {}
+    if needed_dates:
+        scores_by_league["NBA"] = _fetch_final_scores_espn("NBA", needed_dates)
+        scores_by_league["EUROLEAGUE"] = _fetch_final_scores_espn("EUROLEAGUE", needed_dates)
+
+    for _, sig in open_items:
+        league = sig.get("league", "NBA")
+        match_id = sig.get("match_id", "")
+        raw_id = match_id.replace("NBA_", "").replace("EL_ESPN_", "")
+        league_scores = scores_by_league.get(league, {})
+
+        pair = league_scores.get(match_id) or league_scores.get(raw_id)
+        if not pair and sig.get("start_time_utc"):
+            try:
+                dt = datetime.fromisoformat(sig["start_time_utc"].replace("Z", "+00:00"))
+                h_n = _norm(str(sig.get("home_name", "")))
+                a_n = _norm(str(sig.get("away_name", "")))
+                for delta in (-1, 0, 1):
+                    key = f"{(dt + timedelta(days=delta)).strftime('%Y%m%d')}_{h_n}_{a_n}"
+                    if key in league_scores:
+                        pair = league_scores[key]
+                        break
+            except Exception:
+                pass
+
+        if not pair:
+            continue
+
+        home_pts, away_pts = pair
+        sels = sig.get("selections", [])
+        verdicts = [_selection_won(s, home_pts, away_pts) for s in sels]
+        valid_verdicts = [v for v in verdicts if v is not None]
+        if not valid_verdicts:
+            continue
+
+        won_all = all(valid_verdicts)
+        sig["tracking"]["result"] = "WON" if won_all else "LOST"
+        sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
+        sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
+
+    won_count = 0
+    lost_count = 0
+    for sig in signals.values():
+        res = sig.get("tracking", {}).get("result")
+        if res == "WON":
+            won_count += 1
+        elif res == "LOST":
+            lost_count += 1
+
+    settled = won_count + lost_count
+    win_rate = round((won_count / settled) * 100.0, 1) if settled > 0 else 0.0
+
+    stats = {
+        "won": won_count,
+        "lost": lost_count,
+        "settled": settled,
+        "win_rate_pct": win_rate,
+    }
+    state["stats"] = stats
+    return stats
