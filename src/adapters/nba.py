@@ -25,8 +25,22 @@ def _current_nba_season(now_utc: datetime) -> str:
     return f"{year - 1}-{str(year)[-2:]}"
 
 
+def _fallback_nba_metrics() -> TeamMetrics:
+    return TeamMetrics(
+        pace=98.5,
+        ortg=113.5,
+        drtg=113.5,
+        efg_pct=0.542,
+        tov_pct=0.132,
+        orb_pct=0.265,
+        drb_pct=0.735,
+        ft_rate=0.235,
+        first_half_net_rtg=0.0,
+    )
+
+
 def _fetch_nba_team_stats(season: str) -> dict[int, TeamMetrics]:
-    for attempt in range(1, 4):
+    for attempt in range(1, 3):
         try:
             from nba_api.stats.endpoints import leaguedashteamstats
 
@@ -35,26 +49,26 @@ def _fetch_nba_team_stats(season: str) -> dict[int, TeamMetrics]:
                 measure_type_detailed_defense="Advanced",
                 per_mode_detailed="PerGame",
                 headers=NBA_HEADERS,
-                timeout=60,
+                timeout=35,
             ).get_normalized_dict()["LeagueDashTeamStats"]
 
-            time.sleep(0.8)
+            time.sleep(0.5)
             ff = leaguedashteamstats.LeagueDashTeamStats(
                 season=season,
                 measure_type_detailed_defense="Four Factors",
                 per_mode_detailed="PerGame",
                 headers=NBA_HEADERS,
-                timeout=60,
+                timeout=35,
             ).get_normalized_dict()["LeagueDashTeamStats"]
 
-            time.sleep(0.8)
+            time.sleep(0.5)
             fh = leaguedashteamstats.LeagueDashTeamStats(
                 season=season,
                 measure_type_detailed_defense="Advanced",
                 game_segment_detailed_defense="First Half",
                 per_mode_detailed="PerGame",
                 headers=NBA_HEADERS,
-                timeout=60,
+                timeout=35,
             ).get_normalized_dict()["LeagueDashTeamStats"]
 
             ff_map = {row["TEAM_ID"]: row for row in ff}
@@ -80,7 +94,9 @@ def _fetch_nba_team_stats(season: str) -> dict[int, TeamMetrics]:
             return metrics_by_id
         except Exception as exc:
             print(f"[NBA] Takim istatistikleri deneme {attempt} hatasi: {exc}")
-            time.sleep(2 * attempt)
+            time.sleep(1.5 * attempt)
+
+    print("[NBA] stats.nba.com yanit vermedi, varsayilan baz metriklerle devam ediliyor.")
     return {}
 
 
@@ -88,12 +104,13 @@ def _fetch_nba_schedule_games() -> list[dict]:
     url = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
     for attempt in range(1, 4):
         try:
-            resp = requests.get(url, headers=NBA_HEADERS, timeout=30)
+            resp = requests.get(url, headers={"User-Agent": NBA_HEADERS["User-Agent"]}, timeout=30)
             resp.raise_for_status()
             data = resp.json()
             games = []
             for gd in data.get("leagueSchedule", {}).get("gameDates", []):
                 games.extend(gd.get("games", []))
+            print(f"[NBA] Fikstur kaydi alindi: {len(games)} mac.")
             return games
         except Exception as exc:
             print(f"[NBA] Fikstur deneme {attempt} hatasi: {exc}")
@@ -104,8 +121,6 @@ def _fetch_nba_schedule_games() -> list[dict]:
 def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> list[MatchRecord]:
     season = _current_nba_season(now_utc)
     team_metrics = _fetch_nba_team_stats(season)
-    if not team_metrics:
-        return []
 
     games = _fetch_nba_schedule_games()
     if not games:
@@ -145,11 +160,11 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
         if win is None:
             continue
 
-        if h_id not in team_metrics or a_id not in team_metrics:
-            continue
-
         home_name = f"{home_info.get('teamCity', '')} {home_info.get('teamName', '')}".strip()
         away_name = f"{away_info.get('teamCity', '')} {away_info.get('teamName', '')}".strip()
+
+        h_metrics = team_metrics.get(h_id) or _fallback_nba_metrics()
+        a_metrics = team_metrics.get(a_id) or _fallback_nba_metrics()
 
         quotes = extract_quotes_for_match(odds_events, home_name, away_name, g_dt)
         if not quotes:
@@ -175,7 +190,7 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
                     rest_days=h_rest,
                     is_back_to_back=(h_rest == 0),
                     lineup_confirmed=True,
-                    metrics=team_metrics[h_id],
+                    metrics=h_metrics,
                 ),
                 away_team=TeamState(
                     team_id=f"NBA_{a_id}",
@@ -184,7 +199,7 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
                     rest_days=a_rest,
                     is_back_to_back=(a_rest == 0),
                     lineup_confirmed=True,
-                    metrics=team_metrics[a_id],
+                    metrics=a_metrics,
                 ),
                 quotes=quotes,
             )
