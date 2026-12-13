@@ -155,22 +155,54 @@ def _extract_el_score(item: dict[str, Any], side: str) -> float | None:
     return None
 
 
-def _parse_el_datetime(item: dict[str, Any]) -> datetime | None:
-    for key in ("date", "startDate", "utcDate", "gamedate", "gameDate"):
-        raw = item.get(key)
-        if not raw:
-            continue
-        s = str(raw).strip()
+def _parse_single_date_str(raw_val: Any) -> datetime | None:
+    if raw_val is None:
+        return None
+    s = str(raw_val).strip()
+    if not s:
+        return None
+
+    iso_candidate = s.replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(iso_candidate)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except Exception:
+        pass
+
+    # Tarih kismini yakala (ornegin 'Dec 12, 2026', '12/12/2026', '2026-12-12')
+    m_iso = re.search(r"(\d{4}-\d{2}-\d{2})", s)
+    if m_iso:
         try:
-            parsed = datetime.fromisoformat(s.replace("Z", "+00:00"))
-            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+            return datetime.strptime(m_iso.group(1), "%Y-%m-%d").replace(tzinfo=timezone.utc)
         except Exception:
             pass
-        for fmt in ("%b %d, %Y", "%d/%m/%Y", "%Y-%m-%d", "%b %d, %Y %H:%M:%S"):
+
+    m_mon = re.search(r"([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})", s)
+    if m_mon:
+        cleaned = m_mon.group(1).replace(",", "").strip()
+        for fmt in ("%b %d %Y", "%B %d %Y"):
             try:
-                return datetime.strptime(s[:20].strip(), fmt).replace(tzinfo=timezone.utc)
+                return datetime.strptime(cleaned, fmt).replace(tzinfo=timezone.utc)
             except Exception:
                 continue
+
+    m_slash = re.search(r"(\d{1,2}/\d{1,2}/\d{4})", s)
+    if m_slash:
+        part = m_slash.group(1)
+        for fmt in ("%d/%m/%Y", "%m/%d/%Y"):
+            try:
+                return datetime.strptime(part, fmt).replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+
+    return None
+
+
+def _parse_el_datetime(item: dict[str, Any]) -> datetime | None:
+    for key in ("date", "startDate", "utcDate", "gamedate", "gameDate", "startTime", "time"):
+        dt = _parse_single_date_str(item.get(key))
+        if dt is not None:
+            return dt
     return None
 
 
@@ -187,14 +219,13 @@ def _parse_euroleague_official_games(
     for sc in season_codes:
         urls.append(f"https://api-live.euroleague.net/v2/competitions/E/seasons/{sc}/games")
         urls.append(f"https://api-live.euroleague.net/v3/competitions/E/seasons/{sc}/games")
-        urls.append(f"https://live.euroleague.net/api/Games?seasoncode={sc}")
 
     raw_games: list[dict[str, Any]] = []
     chosen_url = ""
     status_log: list[str] = []
 
     for url in urls:
-        short_name = f"{url.split('/')[2]}:{url.split('seasons/')[1].split('/')[0] if 'seasons/' in url else url.split('=')[-1]}"
+        short_name = f"{url.split('/')[2]}:{url.split('seasons/')[1].split('/')[0]}"
         try:
             resp = requests.get(url, headers=HEADERS, timeout=20)
             code = resp.status_code
@@ -221,6 +252,7 @@ def _parse_euroleague_official_games(
 
     played_count = 0
     in_range_count = 0
+    sample_dates: list[str] = []
 
     for item in raw_games:
         played = item.get("played")
@@ -242,6 +274,9 @@ def _parse_euroleague_official_games(
             continue
 
         start_dt = _parse_el_datetime(item)
+        if len(sample_dates) < 3:
+            sample_dates.append(f"raw={item.get('date') or item.get('startDate')}->dt={start_dt}")
+
         if start_dt is None:
             continue
 
@@ -264,9 +299,10 @@ def _parse_euroleague_official_games(
             }
         )
 
+    extra = f" | OrnekTarih: {sample_dates}" if in_range_count == 0 and sample_dates else ""
     print(
         f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
-        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}"
+        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{extra}"
     )
     return games
 
@@ -474,7 +510,7 @@ def _qualifies_80_plus(item: dict[str, Any]) -> bool:
     if code == "MS1":
         return edge >= 13.0 and prob >= 0.86
     if code == "HIY2":
-        return edge >= 5.5 and prob >= 0.82
+        return edge >= 6.0 and prob >= 0.83
     if code in {"IY1", "IY2", "HMS1", "HIY1"}:
         return edge >= 7.5 and prob >= 0.86
     if code in {"ALT", "UST"}:
