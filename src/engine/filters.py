@@ -1,4 +1,4 @@
-from src.engine.markets import ScoredSelection
+from src.engine.markets import ScoredSelection, qualifies_80_plus
 
 
 def filter_selections(
@@ -9,9 +9,11 @@ def filter_selections(
 ) -> list[ScoredSelection]:
     qualified = [
         s for s in selections
-        if s.score >= min_score and s.model_prob >= min_prob
+        if s.score >= min_score
+        and s.model_prob >= min_prob
+        and (s.score < 80 or qualifies_80_plus(s))
     ]
-    qualified.sort(key=lambda s: (s.score, s.model_prob), reverse=True)
+    qualified.sort(key=lambda s: (s.score, s.model_prob, s.edge), reverse=True)
 
     picked: list[ScoredSelection] = []
     seen_markets: set[str] = set()
