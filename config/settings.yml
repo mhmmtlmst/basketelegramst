@@ -1,22 +1,14 @@
-bot_name: "basketelegramst"
 timezone: "Europe/Istanbul"
-windows:
-  - "TODAY"
-  - "TOMORROW"
-
-leagues:
-  EUROLEAGUE:
-    regulation_minutes: 40
-    min_score: 68
-    min_prob: 0.56
-    max_signals_per_match: 2
-  NBA:
-    regulation_minutes: 48
-    min_score: 70
-    min_prob: 0.57
-    max_signals_per_match: 2
 
 bankroll:
-  total_cash: 30000.0
-  currency: "TRY"
   base_stake_pct: 0.02
+
+leagues:
+  NBA:
+    min_score: 80
+    min_prob: 0.78
+    max_signals_per_match: 2
+  EUROLEAGUE:
+    min_score: 80
+    min_prob: 0.78
+    max_signals_per_match: 2
