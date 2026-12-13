@@ -267,7 +267,7 @@ def _parse_euroleague_official_games(
 
     played_count = 0
     in_range_count = 0
-    sample_dates: list[str] = []
+    debug_sample = ""
     parsed_dts: list[datetime] = []
 
     for item in raw_games:
@@ -277,6 +277,10 @@ def _parse_euroleague_official_games(
         if not is_done:
             continue
         played_count += 1
+
+        if not debug_sample:
+            scalar_items = {k: v for k, v in item.items() if isinstance(v, (str, int, float, bool))}
+            debug_sample = f"keys={list(item.keys())[:14]} | scalars={dict(list(scalar_items.items())[:8])}"
 
         game_code = str(item.get("gameCode") or item.get("id") or item.get("code") or "").strip()
         if not game_code or game_code in seen_ids:
@@ -290,10 +294,6 @@ def _parse_euroleague_official_games(
             continue
 
         start_dt = _parse_el_datetime(item)
-        if len(sample_dates) < 2:
-            interesting = {k: v for k, v in item.items() if isinstance(v, (str, int, float, bool))}
-            sample_dates.append(f"dt={start_dt}|keys={list(interesting.keys())[:10]}|sample={dict(list(interesting.items())[:5])}")
-
         if start_dt is None:
             continue
         parsed_dts.append(start_dt)
@@ -320,7 +320,7 @@ def _parse_euroleague_official_games(
     minmax_info = ""
     if parsed_dts:
         minmax_info = f" | MinDt: {min(parsed_dts).date()} MaxDt: {max(parsed_dts).date()} Limit: {start_dt_limit.date()}..{cutoff_dt.date()}"
-    extra = f" | Ornek: {sample_dates}" if in_range_count == 0 and sample_dates else ""
+    extra = f" | Ornek: {debug_sample}" if in_range_count == 0 and debug_sample else ""
     print(
         f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
         f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{minmax_info}{extra}"
@@ -509,10 +509,6 @@ def _build_prior_team_metrics(
 
 
 def _qualifies_80_plus(item: dict[str, Any]) -> bool:
-    """
-    80+ guven bandini ~%80 isabet seviyesine tasimak icin
-    yalnizca yuksek marj + yuksek olasilik tasiyan sinyalleri 80+ olarak isaretler.
-    """
     code = str(item.get("selection_code", ""))
     edge = float(item.get("edge", 0.0))
     prob = float(item.get("model_prob", 0.0))
@@ -544,10 +540,6 @@ def _evaluate_match_selections(
     away_m: dict[str, float],
     cfg: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """
-    1) Her mac icin en az 1 sinyal dondurur (zorunlu sinyal korunur).
-    2) 80+ guven puanli ve yuksek isabet barajini gecen birden fazla secenek varsa hepsini ekler.
-    """
     pace = max(
         float(cfg["min_pace"]),
         min(float(cfg["max_pace"]), (home_m["pace"] + away_m["pace"]) * 0.5),
