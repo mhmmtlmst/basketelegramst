@@ -5,10 +5,11 @@ import yaml
 
 from src.adapters.euroleague import fetch_euroleague_matches
 from src.adapters.nba import fetch_nba_matches
-from src.bot.telegram_sender import format_signal_message, send_signal_with_buttons
+from src.bot.telegram_sender import format_signal_message, send_signal_message
 from src.engine.filters import filter_selections
 from src.engine.markets import evaluate_all_markets
 from src.engine.projection import MatchProjection, TeamInput, build_projection
+from src.engine.settlement import settle_signals_and_update_stats
 from src.storage.state_store import load_state, save_state
 
 
@@ -37,6 +38,13 @@ def run() -> None:
     tz_name = cfg.get("timezone", "Europe/Istanbul")
     now_utc = datetime.now(timezone.utc)
     state = load_state("data/signals_state.json")
+
+    stats = settle_signals_and_update_stats(state, now_utc)
+    print(
+        f"[STATS] Sonuclanmis: {stats['settled']} | "
+        f"Kazanc: {stats['won']} | Kayip: {stats['lost']} | "
+        f"Basari: %{stats['win_rate_pct']:.1f}"
+    )
 
     bankroll_cfg = cfg.get("bankroll", {})
     total_cash = float(bankroll_cfg.get("total_cash", 30000.0))
@@ -85,20 +93,22 @@ def run() -> None:
             "expected_pace": proj.expected_pace,
         }
         sel_dicts = [s.__dict__ for s in picked]
-        msg_text = format_signal_message(match_info, sel_dicts, stake_try)
+        msg_text = format_signal_message(match_info, sel_dicts, stake_try, stats)
 
         if bot_token and chat_id:
-            send_signal_with_buttons(bot_token, chat_id, sig_key, msg_text)
+            send_signal_message(bot_token, chat_id, msg_text)
             sent_count += 1
 
         state["signals"][sig_key] = {
             "match_id": match.match_id,
             "league": match.league,
+            "home_name": match.home_team.name,
+            "away_name": match.away_team.name,
+            "start_time_utc": match.start_time_utc,
             "target_window": match.target_window,
             "created_at_utc": now_utc.isoformat(),
             "selections": sel_dicts,
             "tracking": {
-                "user_action": "PENDING",
                 "result": "OPEN",
                 "stake_try": stake_try,
             },
