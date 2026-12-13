@@ -1,19 +1,42 @@
 import requests
 
 
+def _format_margin_label(margin_home: float, home_name: str, away_name: str) -> str:
+    if margin_home > 0.05:
+        return f"{home_name} +{margin_home:.1f}"
+    if margin_home < -0.05:
+        return f"{away_name} +{abs(margin_home):.1f}"
+    return "0.0 (Denge)"
+
+
+def _fmt_tier(label: str, tier: dict) -> str:
+    settled = int(tier.get("settled", 0))
+    won = int(tier.get("won", 0))
+    rate = float(tier.get("win_rate_pct", 0.0))
+    if settled == 0:
+        return f"• {label}: <code>Veri yok</code>"
+    return f"• {label}: <b>%{rate:.1f}</b> ({won}/{settled})"
+
+
 def format_signal_message(
     match_info: dict,
     selections: list[dict],
     stake_try: float,
     stats: dict,
 ) -> str:
+    margin_label = _format_margin_label(
+        float(match_info["expected_margin_home"]),
+        str(match_info["home_name"]),
+        str(match_info["away_name"]),
+    )
+
     header = (
         f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b> ({match_info['target_window']})\n"
         f"📌 <b>{match_info['home_name']} (1) vs {match_info['away_name']} (2)</b>\n"
         f"🕒 Saat (TR): <code>{match_info['kickoff_local']}</code>\n"
-        f"📊 Projeksiyon: Fark <code>{match_info['expected_margin_home']:+.1f}</code> | "
-        f"Toplam <code>{match_info['expected_total_points']:.1f}</code> | "
-        f"Tempo <code>{match_info['expected_pace']:.1f}</code>\n"
+        f"📊 Beklenen Fark: <b>{margin_label}</b>\n"
+        f"🔢 Toplam: <code>{match_info['expected_total_points']:.1f}</code> | "
+        f"Tempo: <code>{match_info['expected_pace']:.1f}</code>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
     )
     lines = [header]
@@ -33,23 +56,15 @@ def format_signal_message(
             f"| Pay: <code>{stake_try:.0f} TL</code>"
         )
 
-    settled = int(stats.get("settled", 0))
-    won = int(stats.get("won", 0))
-    lost = int(stats.get("lost", 0))
-    win_rate = float(stats.get("win_rate_pct", 0.0))
-
-    if settled > 0:
-        perf_line = (
-            f"\n━━━━━━━━━━━━━━━━━━━━\n"
-            f"📈 Sistem Başarısı: <b>%{win_rate:.1f}</b> ({won}W / {lost}L — {settled} sonuçlanan)"
-        )
-    else:
-        perf_line = (
-            f"\n━━━━━━━━━━━━━━━━━━━━\n"
-            f"📈 Sistem Başarısı: <b>Henüz sonuçlanan maç yok</b> (0W / 0L)"
-        )
-
-    lines.append(perf_line)
+    by_conf = stats.get("by_confidence", {})
+    perf_block = (
+        f"\n━━━━━━━━━━━━━━━━━━━━\n"
+        f"📈 <b>Güven Derecesine Göre Başarı</b>\n"
+        f"{_fmt_tier('90+ Güven', by_conf.get('90_plus', {}))}\n"
+        f"{_fmt_tier('80+ Güven', by_conf.get('80_plus', {}))}\n"
+        f"{_fmt_tier('70+ Güven', by_conf.get('70_plus', {}))}"
+    )
+    lines.append(perf_block)
     return "\n".join(lines)
 
 
