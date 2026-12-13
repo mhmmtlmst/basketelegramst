@@ -54,8 +54,9 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "sport_paths": [
             "basketball/mens-euroleague/scoreboard",
             "basketball/euroleague/scoreboard",
+            "basketball/fiba-euroleague/scoreboard",
         ],
-        "id_prefix": "EL_ESPN_",
+        "id_prefix": "EL_",
         "prior_ppg": 80.5,
         "prior_oppg": 80.5,
         "prior_pace": 71.5,
@@ -106,12 +107,125 @@ def _extract_first_half_points(comp_team: dict[str, Any], half_periods: int = 2)
     return total_h1
 
 
+def _parse_euroleague_official_games(
+    cutoff_dt: datetime,
+    start_dt_limit: datetime,
+    seen_ids: set[str],
+) -> list[dict[str, Any]]:
+    """EuroLeague resmi v2/v3 mac listesi uzerinden tamamlanmis maclari ceker."""
+    games: list[dict[str, Any]] = []
+    season_year = cutoff_dt.year if cutoff_dt.month >= 8 else cutoff_dt.year - 1
+    season_code = f"E{season_year}"
+    urls = [
+        f"https://api-live.euroleague.net/v2/competitions/E/seasons/{season_code}/games",
+        f"https://api-live.euroleague.net/v3/competitions/E/seasons/{season_code}/games",
+    ]
+
+    raw_games: list[dict[str, Any]] = []
+    for url in urls:
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=20)
+            resp.raise_for_status()
+            payload = resp.json()
+            if isinstance(payload, list):
+                raw_games = payload
+                break
+            if isinstance(payload, dict) and isinstance(payload.get("data"), list):
+                raw_games = payload["data"]
+                break
+        except Exception:
+            continue
+
+    for item in raw_games:
+        if not isinstance(item, dict):
+            continue
+        played = item.get("played")
+        status_str = str(item.get("status") or "").lower()
+        is_done = bool(played is True or status_str in {"result", "finished", "final", "completed"})
+        if not is_done:
+            continue
+
+        game_code = str(item.get("gameCode") or item.get("id") or item.get("code") or "").strip()
+        if not game_code or game_code in seen_ids:
+            continue
+
+        home_name = str(
+            item.get("homeName")
+            or item.get("local")
+            or (item.get("home") or {}).get("name")
+            or ""
+        ).strip()
+        away_name = str(
+            item.get("awayName")
+            or item.get("road")
+            or (item.get("away") or {}).get("name")
+            or ""
+        ).strip()
+        if not home_name or not away_name:
+            continue
+
+        try:
+            home_pts = float(
+                item.get("homeScore")
+                if item.get("homeScore") is not None
+                else (item.get("localScore") if item.get("localScore") is not None else (item.get("home") or {}).get("score"))
+            )
+            away_pts = float(
+                item.get("awayScore")
+                if item.get("awayScore") is not None
+                else (item.get("roadScore") if item.get("roadScore") is not None else (item.get("away") or {}).get("score"))
+            )
+        except (TypeError, ValueError):
+            continue
+
+        date_raw = str(item.get("date") or item.get("startDate") or item.get("utcDate") or "").strip()
+        start_dt: datetime | None = None
+        if date_raw:
+            for fmt_iso in [date_raw.replace("Z", "+00:00")]:
+                try:
+                    parsed = datetime.fromisoformat(fmt_iso)
+                    start_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                    break
+                except Exception:
+                    pass
+            if start_dt is None:
+                for fmt in ("%b %d, %Y", "%d/%m/%Y", "%Y-%m-%d"):
+                    try:
+                        start_dt = datetime.strptime(date_raw[:12].strip(), fmt).replace(tzinfo=timezone.utc)
+                        break
+                    except Exception:
+                        pass
+        if start_dt is None:
+            continue
+
+        if not (start_dt_limit <= start_dt <= cutoff_dt):
+            continue
+
+        seen_ids.add(game_code)
+        games.append(
+            {
+                "league": "EUROLEAGUE",
+                "match_id": f"EL_{season_code}_{game_code}",
+                "home_name": home_name,
+                "away_name": away_name,
+                "home_pts": home_pts,
+                "away_pts": away_pts,
+                "home_h1": None,
+                "away_h1": None,
+                "start_dt": start_dt,
+            }
+        )
+
+    return games
+
+
 def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, Any]]:
     cfg = LEAGUE_CONFIG.get(league)
     if not cfg:
         return []
 
     now_utc = datetime.now(timezone.utc)
+    start_limit = now_utc - timedelta(days=days_back + 1)
     seen_ids: set[str] = set()
     games: list[dict[str, Any]] = []
     sport_paths: list[str] = list(cfg.get("sport_paths") or [])
@@ -186,6 +300,9 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                     "start_dt": start_dt,
                 }
             )
+
+    if league == "EUROLEAGUE" and not games:
+        games.extend(_parse_euroleague_official_games(now_utc, start_limit, seen_ids))
 
     games.sort(key=lambda g: g["start_dt"])
     return games
@@ -291,21 +408,21 @@ def _qualifies_80_plus(item: dict[str, Any]) -> bool:
     if score < 80:
         return False
 
-    if score >= 90 and prob >= 0.80:
+    if score >= 90 and prob >= 0.82:
         return True
 
     if code == "HMS2":
-        return edge >= 5.5 and prob >= 0.76
+        return edge >= 6.0 and prob >= 0.78
     if code == "MS2":
-        return edge >= 7.0 and prob >= 0.78
-    if code == "MS1":
-        return edge >= 10.5 and prob >= 0.82
-    if code == "HIY2":
-        return edge >= 4.0 and prob >= 0.78
-    if code in {"IY1", "IY2", "HMS1", "HIY1"}:
-        return edge >= 6.5 and prob >= 0.84
-    if code in {"ALT", "UST"}:
         return edge >= 7.5 and prob >= 0.80
+    if code == "MS1":
+        return edge >= 11.5 and prob >= 0.84
+    if code == "HIY2":
+        return edge >= 4.5 and prob >= 0.80
+    if code in {"IY1", "IY2", "HMS1", "HIY1"}:
+        return edge >= 7.0 and prob >= 0.85
+    if code in {"ALT", "UST"}:
+        return edge >= 8.0 and prob >= 0.81
     return False
 
 
@@ -325,7 +442,6 @@ def _evaluate_match_selections(
     base_rtg = (float(cfg["prior_ppg"]) / max(float(cfg["prior_pace"]), 50.0)) * 100.0
     rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
 
-    # Ev sahibi avantaji: taban deger + dinlenme farkina gore sinirli ayar
     hc = max(0.0, float(cfg["home_court_pts"]) + (rest_edge * 0.15))
 
     exp_home = (home_m["ortg"] * away_m["drtg"] / max(base_rtg, 50.0)) * (pace / 100.0) + hc
