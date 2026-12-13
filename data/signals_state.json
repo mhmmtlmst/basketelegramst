@@ -1,6 +1,142 @@
 {
   "bot_name": "basketelegramst",
-  "last_run_utc": "2026-12-13T19:35:11.724541+00:00",
+  "last_run_utc": "2026-12-13T19:50:09.330383+00:00",
   "processed_updates_offset": 0,
-  "signals": {}
+  "signals": {
+    "NBA_401910098|IY2_MS2": {
+      "match_id": "NBA_401910098",
+      "league": "NBA",
+      "target_window": "TODAY",
+      "created_at_utc": "2026-12-13T19:50:09.330383+00:00",
+      "selections": [
+        {
+          "market_code": "IY",
+          "selection_code": "IY2",
+          "line": null,
+          "model_prob": 0.8838,
+          "score": 100
+        },
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8592,
+          "score": 100
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    },
+    "NBA_401910100|IY2_MS2": {
+      "match_id": "NBA_401910100",
+      "league": "NBA",
+      "target_window": "TOMORROW",
+      "created_at_utc": "2026-12-13T19:50:09.330383+00:00",
+      "selections": [
+        {
+          "market_code": "IY",
+          "selection_code": "IY2",
+          "line": null,
+          "model_prob": 0.699,
+          "score": 79
+        },
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.6717,
+          "score": 75
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    },
+    "NBA_401910101|IY2_MS2": {
+      "match_id": "NBA_401910101",
+      "league": "NBA",
+      "target_window": "TOMORROW",
+      "created_at_utc": "2026-12-13T19:50:09.330383+00:00",
+      "selections": [
+        {
+          "market_code": "IY",
+          "selection_code": "IY2",
+          "line": null,
+          "model_prob": 0.9058,
+          "score": 100
+        },
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8829,
+          "score": 100
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    },
+    "NBA_401910102|MS1_IY1": {
+      "match_id": "NBA_401910102",
+      "league": "NBA",
+      "target_window": "TOMORROW",
+      "created_at_utc": "2026-12-13T19:50:09.330383+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9452,
+          "score": 100
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.92,
+          "score": 100
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    },
+    "NBA_401910103|IY2_MS2": {
+      "match_id": "NBA_401910103",
+      "league": "NBA",
+      "target_window": "TOMORROW",
+      "created_at_utc": "2026-12-13T19:50:09.330383+00:00",
+      "selections": [
+        {
+          "market_code": "IY",
+          "selection_code": "IY2",
+          "line": null,
+          "model_prob": 0.6691,
+          "score": 75
+        },
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.6427,
+          "score": 71
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    }
+  }
 }
