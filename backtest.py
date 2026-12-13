@@ -108,50 +108,104 @@ def _extract_first_half_points(comp_team: dict[str, Any], half_periods: int = 2)
     return total_h1
 
 
+def _find_first_str_in_obj(obj: Any, keys_hint: tuple[str, ...]) -> str:
+    if isinstance(obj, str) and obj.strip():
+        return obj.strip()
+    if isinstance(obj, dict):
+        for k in keys_hint:
+            if k in obj and isinstance(obj[k], str) and obj[k].strip():
+                return obj[k].strip()
+        for k in keys_hint:
+            if k in obj and isinstance(obj[k], dict):
+                found = _find_first_str_in_obj(obj[k], ("name", "clubName", "title", "code", "alias"))
+                if found:
+                    return found
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                found = _find_first_str_in_obj(v, keys_hint)
+                if found:
+                    return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = _find_first_str_in_obj(v, keys_hint)
+            if found:
+                return found
+    return ""
+
+
+def _find_first_num_in_obj(obj: Any, keys_hint: tuple[str, ...]) -> float | None:
+    if isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        return float(obj)
+    if isinstance(obj, dict):
+        for k in keys_hint:
+            if k in obj and obj[k] is not None:
+                try:
+                    return float(obj[k])
+                except (TypeError, ValueError):
+                    pass
+        for k in keys_hint:
+            if k in obj and isinstance(obj[k], dict):
+                found = _find_first_num_in_obj(obj[k], ("score", "points", "pts", "value", "total"))
+                if found is not None:
+                    return found
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                found = _find_first_num_in_obj(v, keys_hint)
+                if found is not None:
+                    return found
+    return None
+
+
 def _extract_el_team_name(item: dict[str, Any], side: str) -> str:
     if side == "home":
-        candidates = [
-            item.get("homeName"),
-            item.get("local"),
-            (item.get("home") or {}).get("name") if isinstance(item.get("home"), dict) else None,
-            ((item.get("home") or {}).get("club") or {}).get("name") if isinstance(item.get("home"), dict) else None,
-            (item.get("local") or {}).get("name") if isinstance(item.get("local"), dict) else None,
-        ]
+        direct_keys = ("homeName", "localName", "homeTeam", "localTeam", "local", "home")
     else:
-        candidates = [
-            item.get("awayName"),
-            item.get("road"),
-            (item.get("away") or {}).get("name") if isinstance(item.get("away"), dict) else None,
-            ((item.get("away") or {}).get("club") or {}).get("name") if isinstance(item.get("away"), dict) else None,
-            (item.get("road") or {}).get("name") if isinstance(item.get("road"), dict) else None,
-        ]
-    for c in candidates:
-        if isinstance(c, str) and c.strip():
-            return c.strip()
+        direct_keys = ("awayName", "roadName", "awayTeam", "roadTeam", "road", "away")
+
+    for k in direct_keys:
+        val = item.get(k)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        if isinstance(val, dict):
+            found = _find_first_str_in_obj(val, ("name", "clubName", "club", "title", "code"))
+            if found:
+                return found
+
+    side_tokens = ("home", "local") if side == "home" else ("away", "road")
+    for k, v in item.items():
+        kl = k.lower()
+        if any(t in kl for t in side_tokens) and ("name" in kl or "club" in kl or "team" in kl):
+            found = _find_first_str_in_obj(v, ("name", "clubName", "club", "title", "code"))
+            if found:
+                return found
     return ""
 
 
 def _extract_el_score(item: dict[str, Any], side: str) -> float | None:
     if side == "home":
-        candidates = [
-            item.get("homeScore"),
-            item.get("localScore"),
-            (item.get("home") or {}).get("score") if isinstance(item.get("home"), dict) else None,
-            (item.get("home") or {}).get("points") if isinstance(item.get("home"), dict) else None,
-        ]
+        direct_keys = ("homeScore", "localScore", "homePts", "localPts", "local", "home")
     else:
-        candidates = [
-            item.get("awayScore"),
-            item.get("roadScore"),
-            (item.get("away") or {}).get("score") if isinstance(item.get("away"), dict) else None,
-            (item.get("away") or {}).get("points") if isinstance(item.get("away"), dict) else None,
-        ]
-    for c in candidates:
-        if c is not None:
+        direct_keys = ("awayScore", "roadScore", "awayPts", "roadPts", "road", "away")
+
+    for k in direct_keys:
+        val = item.get(k)
+        if val is not None and not isinstance(val, (dict, list)):
             try:
-                return float(c)
+                return float(val)
             except (TypeError, ValueError):
-                continue
+                pass
+        if isinstance(val, dict):
+            found = _find_first_num_in_obj(val, ("score", "points", "pts", "value", "total"))
+            if found is not None:
+                return found
+
+    side_tokens = ("home", "local") if side == "home" else ("away", "road")
+    for k, v in item.items():
+        kl = k.lower()
+        if any(t in kl for t in side_tokens) and ("score" in kl or "pts" in kl or "point" in kl):
+            found = _find_first_num_in_obj(v, ("score", "points", "pts", "value", "total"))
+            if found is not None:
+                return found
     return None
 
 
@@ -278,11 +332,7 @@ def _parse_euroleague_official_games(
             continue
         played_count += 1
 
-        if not debug_sample:
-            scalar_items = {k: v for k, v in item.items() if isinstance(v, (str, int, float, bool))}
-            debug_sample = f"keys={list(item.keys())[:14]} | scalars={dict(list(scalar_items.items())[:8])}"
-
-        game_code = str(item.get("gameCode") or item.get("id") or item.get("code") or "").strip()
+        game_code = str(item.get("gameCode") or item.get("identifier") or item.get("id") or item.get("code") or "").strip()
         if not game_code or game_code in seen_ids:
             continue
 
@@ -290,6 +340,11 @@ def _parse_euroleague_official_games(
         away_name = _extract_el_team_name(item, "away")
         home_pts = _extract_el_score(item, "home")
         away_pts = _extract_el_score(item, "away")
+
+        if not debug_sample and (not home_name or not away_name or home_pts is None or away_pts is None):
+            nested_keys = {k: type(v).__name__ for k, v in item.items() if isinstance(v, (dict, list))}
+            debug_sample = f"h={home_name}|a={away_name}|hp={home_pts}|ap={away_pts}|nested={nested_keys}"
+
         if not home_name or not away_name or home_pts is None or away_pts is None:
             continue
 
@@ -319,8 +374,8 @@ def _parse_euroleague_official_games(
 
     minmax_info = ""
     if parsed_dts:
-        minmax_info = f" | MinDt: {min(parsed_dts).date()} MaxDt: {max(parsed_dts).date()} Limit: {start_dt_limit.date()}..{cutoff_dt.date()}"
-    extra = f" | Ornek: {debug_sample}" if in_range_count == 0 and debug_sample else ""
+        minmax_info = f" | MinDt: {min(parsed_dts).date()} MaxDt: {max(parsed_dts).date()}"
+    extra = f" | EksikAlan: {debug_sample}" if in_range_count == 0 and debug_sample else ""
     print(
         f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
         f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}{minmax_info}{extra}"
