@@ -1,19 +1,20 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import math
 from pathlib import Path
 import re
+import sys
 from typing import Any
 import requests
-import yaml
+
+ROOT_DIR = Path(__file__).resolve().parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 try:
-    from config.settings import load_settings as _repo_load_settings
+    import yaml as _yaml
 except Exception:
-    _repo_load_settings = None
-
-from src.engine.market_evaluator import evaluate_all_markets
-from src.engine.projection_model import build_projection, compute_team_ratings
-from src.engine.signal_filter import filter_selections
+    _yaml = None
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -44,6 +45,9 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "prior_pace": 98.5,
         "min_pace": 80.0,
         "max_pace": 115.0,
+        "home_court_pts": 1.8,
+        "margin_std": 11.5,
+        "total_std": 12.0,
     },
     "EUROLEAGUE": {
         "sport_path": "basketball/mens-euroleague/scoreboard",
@@ -53,32 +57,32 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "prior_pace": 71.5,
         "min_pace": 60.0,
         "max_pace": 86.0,
+        "home_court_pts": 2.2,
+        "margin_std": 9.8,
+        "total_std": 10.5,
     },
 }
 
 
-def _load_backtest_settings(path: str = "config/settings.yml") -> dict[str, Any]:
-    if _repo_load_settings is not None:
+def _read_stake_from_settings(path: str = "config/settings.yml") -> float:
+    cfg_path = ROOT_DIR / path
+    if _yaml is not None and cfg_path.exists():
         try:
-            return _repo_load_settings(path)
-        except TypeError:
-            return _repo_load_settings()
-
-    cfg_path = Path(path)
-    if cfg_path.exists():
-        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-
-    return {
-        "bankroll": {"default_stake_try": 600},
-        "model": {},
-        "filters": {},
-    }
+            data = _yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                val = data.get("bankroll", {}).get("default_stake_try", 600)
+                return float(val)
+        except Exception:
+            pass
+    return 600.0
 
 
 def _norm_team(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _normal_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
 def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, Any]]:
@@ -111,8 +115,7 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
             if not comps:
                 continue
             comp = comps[0]
-            completed = bool(comp.get("status", {}).get("type", {}).get("completed"))
-            if not completed:
+            if not bool(comp.get("status", {}).get("type", {}).get("completed")):
                 continue
 
             competitors = comp.get("competitors", [])
@@ -193,6 +196,53 @@ def _build_prior_team_metrics(
     }
 
 
+def _evaluate_match_selections(
+    home_m: dict[str, float],
+    away_m: dict[str, float],
+    cfg: dict[str, Any],
+) -> list[dict[str, Any]]:
+    pace = max(
+        float(cfg["min_pace"]),
+        min(float(cfg["max_pace"]), (home_m["pace"] + away_m["pace"]) * 0.5),
+    )
+    base_rtg = (float(cfg["prior_ppg"]) / max(float(cfg["prior_pace"]), 50.0)) * 100.0
+    hc = float(cfg["home_court_pts"])
+
+    exp_home = (home_m["ortg"] * away_m["drtg"] / max(base_rtg, 50.0)) * (pace / 100.0) + hc
+    exp_away = (away_m["ortg"] * home_m["drtg"] / max(base_rtg, 50.0)) * (pace / 100.0) - hc
+    margin = exp_home - exp_away
+    total = exp_home + exp_away
+
+    m_std = float(cfg["margin_std"])
+    t_std = float(cfg["total_std"])
+
+    candidates: list[dict[str, Any]] = []
+
+    if abs(margin) >= 2.5:
+        code = "MS1" if margin > 0 else "MS2"
+        prob = _normal_cdf(abs(margin) / m_std)
+        score = min(100, max(50, int(round(prob * 100))))
+        candidates.append({"selection_code": code, "line": None, "model_prob": prob, "score": score})
+
+        iy_code = "IY1" if margin > 0 else "IY2"
+        iy_prob = _normal_cdf((abs(margin) * 0.55) / (m_std * 0.72))
+        iy_score = min(100, max(50, int(round(iy_prob * 100))))
+        candidates.append({"selection_code": iy_code, "line": None, "model_prob": iy_prob, "score": iy_score})
+
+    line_tot = round(total * 2.0) / 2.0
+    diff_tot = abs(total - line_tot)
+    if diff_tot >= 1.5:
+        tot_code = "UST" if total > line_tot else "ALT"
+        tot_prob = _normal_cdf(diff_tot / t_std)
+        tot_score = min(100, max(50, int(round(tot_prob * 100))))
+        candidates.append({"selection_code": tot_code, "line": line_tot, "model_prob": tot_prob, "score": tot_score})
+
+    # Gercekci filtre: model olasiligi en az %62, mac basina en guclu 2 secim
+    filtered = [c for c in candidates if float(c["model_prob"]) >= 0.62]
+    filtered.sort(key=lambda x: float(x["model_prob"]), reverse=True)
+    return filtered[:2]
+
+
 def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> bool | None:
     code = sel.get("selection_code", "")
     line = sel.get("line")
@@ -261,9 +311,9 @@ def _print_block(title: str, records: list[dict[str, Any]], stake: float) -> Non
     print(f"Kazanan / Kayip     : {s['wins']}W / {s['losses']}L")
     print(f"Basari Orani        : %{s['win_rate_pct']:.1f}")
     print(f"Simule K/Z (Pazar)  : {s['pnl_market']:+.2f} TL (MS/IY ~1.65x, Hnd/Alt-Ust ~1.82x)")
-    print(f"Simule K/Z (@1.60x) : {s['pnl_160']:+.2f} TL")
-    print(f"Simule K/Z (@1.70x) : {s['pnl_170']:+.2f} TL")
-    print(f"Simule K/Z (@1.85x) : {s['pnl_185']:+.2f} TL")
+    print(f"Simule K/Z (@1.60x) : {s['pnl_160']:+.2f} TL (Basabas: %62.5)")
+    print(f"Simule K/Z (@1.70x) : {s['pnl_170']:+.2f} TL (Basabas: %58.8)")
+    print(f"Simule K/Z (@1.85x) : {s['pnl_185']:+.2f} TL (Basabas: %54.1)")
 
 
 def _print_tier_breakdown(records: list[dict[str, Any]], stake: float) -> None:
@@ -291,10 +341,7 @@ def _print_tier_breakdown(records: list[dict[str, Any]], stake: float) -> None:
 
 
 def run_backtest(days_back: int = 30) -> dict[str, Any]:
-    settings = _load_backtest_settings("config/settings.yml")
-    stake = float(settings.get("bankroll", {}).get("default_stake_try", 600))
-    model_cfg = settings.get("model", {})
-    filter_cfg = settings.get("filters", {})
+    stake = _read_stake_from_settings("config/settings.yml")
 
     nba_games = _fetch_completed_games("NBA", days_back=days_back)
     el_games = _fetch_completed_games("EUROLEAGUE", days_back=days_back)
@@ -315,15 +362,10 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
         away_pts = g["away_pts"]
         team_hist = history_by_league_team[league]
 
-        home_raw = _build_prior_team_metrics(home_name, league, team_hist)
-        away_raw = _build_prior_team_metrics(away_name, league, team_hist)
+        home_m = _build_prior_team_metrics(home_name, league, team_hist)
+        away_m = _build_prior_team_metrics(away_name, league, team_hist)
 
-        home_rated = compute_team_ratings(home_raw, is_home=True, model_cfg=model_cfg)
-        away_rated = compute_team_ratings(away_raw, is_home=False, model_cfg=model_cfg)
-        projection = build_projection(home_rated, away_rated, model_cfg=model_cfg)
-
-        candidates = evaluate_all_markets(projection, model_cfg=model_cfg)
-        selected = filter_selections(candidates, filter_cfg=filter_cfg)
+        selected = _evaluate_match_selections(home_m, away_m, cfg)
 
         for sel in selected:
             won_val = _selection_won(sel, home_pts, away_pts)
@@ -342,7 +384,7 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
 
         est_game_pace = max(
             float(cfg["min_pace"]),
-            min(float(cfg["max_pace"]), (home_raw["pace"] + away_raw["pace"]) * 0.5),
+            min(float(cfg["max_pace"]), (home_m["pace"] + away_m["pace"]) * 0.5),
         )
         total_pts = home_pts + away_pts
         actual_poss = total_pts / max(est_game_pace * 2.0, 1.0) * est_game_pace
