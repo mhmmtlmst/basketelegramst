@@ -25,6 +25,7 @@ def format_signal_message(
     stats: dict,
     stake_pct: float = 2.0,
 ) -> str:
+    _ = stake_try
     margin_label = _format_margin_label(
         float(match_info["expected_margin_home"]),
         str(match_info["home_name"]),
@@ -33,7 +34,7 @@ def format_signal_message(
     bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
 
     header = (
-        f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b> ({match_info['target_window']})\n"
+        f"🏀 <b>basketelegramst</b> | <b>{match_info['league']}</b>\n"
         f"📌 <b>{match_info['home_name']} (1) vs {match_info['away_name']} (2)</b>\n"
         f"🕒 Saat (TR): <code>{match_info['kickoff_local']}</code>\n"
         f"📊 Beklenen Fark: <b>{margin_label}</b>\n"
@@ -56,7 +57,7 @@ def format_signal_message(
             f"• <b>{sel['selection_code']}{line_str}</b> "
             f"| Model Olasılığı: <code>%{sel['model_prob']*100:.1f}</code> "
             f"| Güven: <b>{sel['score']}/100</b> "
-            f"| Pay: <b>%{stake_pct:.1f}</b> <code>({stake_try:.0f} TL)</code>"
+            f"| Pay: <b>%{stake_pct:.1f}</b>"
         )
 
     by_conf = stats.get("by_confidence", {})
