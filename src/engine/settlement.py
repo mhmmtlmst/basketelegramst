@@ -14,7 +14,6 @@ def _norm(name: str) -> str:
 
 
 def _fetch_final_scores_espn(league: str, target_dates: set[str]) -> dict[str, tuple[float, float]]:
-    """Verilen tarihlerde tamamlanmis maclarin (home_score, away_score) degerlerini dondurur."""
     sport_path = (
         "basketball/nba/scoreboard"
         if league == "NBA"
@@ -99,6 +98,19 @@ def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> boo
     return None
 
 
+def _compute_tier_summary(records: list[tuple[int, str]]) -> dict[str, Any]:
+    won = sum(1 for _, r in records if r == "WON")
+    lost = sum(1 for _, r in records if r == "LOST")
+    settled = won + lost
+    rate = round((won / settled) * 100.0, 1) if settled > 0 else 0.0
+    return {
+        "won": won,
+        "lost": lost,
+        "settled": settled,
+        "win_rate_pct": rate,
+    }
+
+
 def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) -> dict[str, Any]:
     signals: dict[str, Any] = state.get("signals", {})
     open_items = [
@@ -158,7 +170,7 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
         sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
         sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
 
-    # match_id bazinda tekillestirerek ayni macin istatistikte birden fazla sayilmasini onle
+    # match_id bazinda tekillestirme
     latest_by_match: dict[str, dict[str, Any]] = {}
     for sig_key, sig in signals.items():
         m_key = str(sig.get("match_id") or sig_key.split("|", 1)[0])
@@ -175,16 +187,26 @@ def settle_signals_and_update_stats(state: dict[str, Any], now_utc: datetime) ->
             if curr_ts >= prev_ts:
                 latest_by_match[m_key] = sig
 
-    won_count = sum(1 for s in latest_by_match.values() if s.get("tracking", {}).get("result") == "WON")
-    lost_count = sum(1 for s in latest_by_match.values() if s.get("tracking", {}).get("result") == "LOST")
-    settled = won_count + lost_count
-    win_rate = round((won_count / settled) * 100.0, 1) if settled > 0 else 0.0
+    match_outcomes: list[tuple[int, str]] = []
+    for sig in latest_by_match.values():
+        res = str(sig.get("tracking", {}).get("result"))
+        sels = sig.get("selections", [])
+        max_score = max((int(s.get("score", 0)) for s in sels), default=0)
+        match_outcomes.append((max_score, res))
+
+    overall = _compute_tier_summary(match_outcomes)
+    by_conf = {
+        "90_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 90]),
+        "80_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 80]),
+        "70_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 70]),
+    }
 
     stats = {
-        "won": won_count,
-        "lost": lost_count,
-        "settled": settled,
-        "win_rate_pct": win_rate,
+        "won": overall["won"],
+        "lost": overall["lost"],
+        "settled": overall["settled"],
+        "win_rate_pct": overall["win_rate_pct"],
+        "by_confidence": by_conf,
     }
     state["stats"] = stats
     return stats
