@@ -8,6 +8,8 @@ HEADERS = {
     "Accept": "application/json",
 }
 
+FIRST_HALF_CODES = {"IY1", "IY2", "HIY1", "HIY2", "IY_MS_1_1", "IY_MS_2_2"}
+
 
 def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -166,7 +168,8 @@ def settle_signals_and_update_stats(
 ) -> dict[str, Any]:
     signals: dict[str, Any] = state.get("signals", {})
     open_items = [
-        (k, v) for k, v in signals.items()
+        (k, v)
+        for k, v in signals.items()
         if v.get("tracking", {}).get("result") == "OPEN"
     ]
 
@@ -216,12 +219,28 @@ def settle_signals_and_update_stats(
             continue
 
         sels = sig.get("selections", [])
-        verdicts = [_selection_won(s, score_data) for s in sels]
-        valid_verdicts = [v for v in verdicts if v is not None]
-        if not valid_verdicts:
+        if not sels:
             continue
 
-        won_all = all(valid_verdicts)
+        has_missing_h1_market = any(
+            str(s.get("selection_code", "")) in FIRST_HALF_CODES
+            and (score_data.get("home_h1") is None or score_data.get("away_h1") is None)
+            for s in sels
+        )
+        if has_missing_h1_market:
+            continue
+
+        verdicts: list[bool] = []
+        for s in sels:
+            w = _selection_won(s, score_data)
+            s["won"] = w
+            if w is not None:
+                verdicts.append(bool(w))
+
+        if len(verdicts) != len(sels) or not verdicts:
+            continue
+
+        won_all = all(verdicts)
         sig["tracking"]["result"] = "WON" if won_all else "LOST"
         sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
         sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
@@ -248,12 +267,21 @@ def settle_signals_and_update_stats(
                 latest_by_match[m_key] = sig
 
     match_outcomes: list[tuple[int, str]] = []
+    selection_outcomes: list[tuple[int, str]] = []
     total_bankroll_delta_pct = 0.0
+
     for sig in latest_by_match.values():
         res = str(sig.get("tracking", {}).get("result"))
         sels = sig.get("selections", [])
         max_score = max((int(s.get("score", 0)) for s in sels), default=0)
         match_outcomes.append((max_score, res))
+
+        for s in sels:
+            sc = int(s.get("score", max_score))
+            if "won" in s and s["won"] is not None:
+                selection_outcomes.append((sc, "WON" if bool(s["won"]) else "LOST"))
+            else:
+                selection_outcomes.append((sc, res))
 
         tr = sig.get("tracking", {})
         if "bankroll_delta_pct" in tr and tr["bankroll_delta_pct"] is not None:
@@ -266,6 +294,7 @@ def settle_signals_and_update_stats(
             )
 
     overall = _compute_tier_summary(match_outcomes)
+    selection_summary = _compute_tier_summary(selection_outcomes)
     by_conf = {
         "90_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 90]),
         "80_plus": _compute_tier_summary([(sc, r) for sc, r in match_outcomes if sc >= 80]),
@@ -278,6 +307,7 @@ def settle_signals_and_update_stats(
         "lost": overall["lost"],
         "settled": overall["settled"],
         "win_rate_pct": overall["win_rate_pct"],
+        "selection_stats": selection_summary,
         "stake_pct": round(base_stake_pct * 100.0, 2),
         "bankroll_delta_pct": round(total_bankroll_delta_pct, 2),
         "effective_cash": effective_cash,
