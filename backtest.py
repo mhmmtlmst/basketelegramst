@@ -278,16 +278,40 @@ def _build_prior_team_metrics(
     }
 
 
+def _qualifies_80_plus(item: dict[str, Any]) -> bool:
+    """80+ guven bandina yalnizca marji ve olasiligi saglam seceneklerin girmesini saglar."""
+    code = str(item.get("selection_code", ""))
+    edge = float(item.get("edge", 0.0))
+    prob = float(item.get("model_prob", 0.0))
+    score = int(item.get("score", 0))
+
+    if score < 80 or prob < 0.72:
+        return False
+
+    # Dusuk verimli kalan pazarlarda 80+ bandina girebilmek icin daha yuksek marj sart
+    if code == "IY1":
+        return edge >= 4.0 and prob >= 0.78
+    if code == "MS1":
+        return edge >= 8.0 and prob >= 0.76
+    if code in {"HMS1", "IY2"}:
+        return edge >= 4.5 and prob >= 0.78
+    if code == "HMS2":
+        return edge >= 3.2
+    if code in {"HIY1", "HIY2"}:
+        return edge >= 2.5
+    if code in {"ALT", "UST"}:
+        return edge >= 4.5
+    return edge >= 3.0
+
+
 def _evaluate_match_selections(
     home_m: dict[str, float],
     away_m: dict[str, float],
     cfg: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """
-    Temiz ve secici aday havuzu:
-    - Dusuk isabetli MS1/HMS1/IY2 secimlerini siki marj/guven sartindan gecirir
-    - Her mac icin en az 1 sinyal dondurur
-    - Ayni macta 80+ guven puanli birden fazla secenek varsa hepsini ekler
+    1) Her mac icin en az 1 sinyal dondurur (zorunlu sinyal korunur).
+    2) 80+ guven puanli ve kalite sartini gecen birden fazla secenek varsa hepsini ekler.
     """
     pace = max(
         float(cfg["min_pace"]),
@@ -311,28 +335,24 @@ def _evaluate_match_selections(
     rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
     form_edge = float(home_m.get("form_delta", 0.0)) - float(away_m.get("form_delta", 0.0))
 
-    strict_candidates: list[dict[str, Any]] = []
-    fallback_candidates: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
 
     # 1. Mac Sonucu (MS1 / MS2)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
     ms_prob = _normal_cdf(max(abs_m, 0.5) / m_std)
-    ms_bonus = (rest_edge * side_sign * 1.2) + max(-3.0, min(3.0, form_edge * side_sign * 0.4))
+    ms_bonus = (rest_edge * side_sign * 1.0) + max(-2.5, min(2.5, form_edge * side_sign * 0.3))
     ms_score = min(100, max(50, int(round(ms_prob * 100 + ms_bonus))))
-    ms_item = {
-        "selection_code": ms_code,
-        "line": None,
-        "edge": abs_m,
-        "model_prob": ms_prob,
-        "score": ms_score,
-    }
-    fallback_candidates.append(ms_item)
-    if ms_code == "MS2" and abs_m >= 4.0:
-        strict_candidates.append(ms_item)
-    elif ms_code == "MS1" and abs_m >= 7.5 and ms_score >= 76:
-        strict_candidates.append(ms_item)
+    candidates.append(
+        {
+            "selection_code": ms_code,
+            "line": None,
+            "edge": abs_m,
+            "model_prob": ms_prob,
+            "score": ms_score,
+        }
+    )
 
     # 2. Handikap (HMS1 / HMS2)
     if margin >= 0:
@@ -349,37 +369,31 @@ def _evaluate_match_selections(
         code_h = "HMS2"
 
     prob_h = _normal_cdf(max(edge_h, 0.5) / m_std)
-    score_h = min(100, max(50, int(round(prob_h * 100 + form_edge * side_sign * 0.3))))
-    h_item = {
-        "selection_code": code_h,
-        "line": handicap_line,
-        "edge": edge_h,
-        "model_prob": prob_h,
-        "score": score_h,
-    }
-    fallback_candidates.append(h_item)
-    if code_h == "HMS2" and edge_h >= 2.5:
-        strict_candidates.append(h_item)
-    elif code_h == "HMS1" and edge_h >= 5.0 and score_h >= 80:
-        strict_candidates.append(h_item)
+    score_h = min(100, max(50, int(round(prob_h * 100 + form_edge * side_sign * 0.25))))
+    candidates.append(
+        {
+            "selection_code": code_h,
+            "line": handicap_line,
+            "edge": edge_h,
+            "model_prob": prob_h,
+            "score": score_h,
+        }
+    )
 
     # 3. Ilk Yari Taraf (IY1 / IY2)
     abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
     iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / (m_std * 0.68))
     iy_score = min(100, max(50, int(round(iy_prob * 100))))
-    iy_item = {
-        "selection_code": iy_code,
-        "line": None,
-        "edge": abs_iy_m,
-        "model_prob": iy_prob,
-        "score": iy_score,
-    }
-    fallback_candidates.append(iy_item)
-    if iy_code == "IY1" and abs_iy_m >= 3.2 and iy_score >= 70:
-        strict_candidates.append(iy_item)
-    elif iy_code == "IY2" and abs_iy_m >= 4.5 and iy_score >= 80:
-        strict_candidates.append(iy_item)
+    candidates.append(
+        {
+            "selection_code": iy_code,
+            "line": None,
+            "edge": abs_iy_m,
+            "model_prob": iy_prob,
+            "score": iy_score,
+        }
+    )
 
     # 4. Ilk Yari Handikap (HIY1 / HIY2)
     if exp_iy_margin >= 0:
@@ -397,18 +411,15 @@ def _evaluate_match_selections(
 
     prob_hiy = _normal_cdf(max(edge_hiy, 0.5) / (m_std * 0.68))
     score_hiy = min(100, max(50, int(round(prob_hiy * 100))))
-    hiy_item = {
-        "selection_code": code_hiy,
-        "line": hiy_line,
-        "edge": edge_hiy,
-        "model_prob": prob_hiy,
-        "score": score_hiy,
-    }
-    fallback_candidates.append(hiy_item)
-    if code_hiy == "HIY2" and edge_hiy >= 2.0:
-        strict_candidates.append(hiy_item)
-    elif code_hiy == "HIY1" and edge_hiy >= 2.5 and score_hiy >= 75:
-        strict_candidates.append(hiy_item)
+    candidates.append(
+        {
+            "selection_code": code_hiy,
+            "line": hiy_line,
+            "edge": edge_hiy,
+            "model_prob": prob_hiy,
+            "score": score_hiy,
+        }
+    )
 
     # 5. Toplam Sayi (ALT / UST)
     line_tot = round(total * 2.0) / 2.0
@@ -416,33 +427,44 @@ def _evaluate_match_selections(
     tot_code = "UST" if total >= line_tot else "ALT"
     tot_prob = _normal_cdf(max(diff_tot, 0.5) / t_std)
     tot_score = min(100, max(50, int(round(tot_prob * 100))))
-    tot_item = {
-        "selection_code": tot_code,
-        "line": line_tot,
-        "edge": diff_tot,
-        "model_prob": tot_prob,
-        "score": tot_score,
-    }
-    fallback_candidates.append(tot_item)
-    if diff_tot >= 4.0:
-        strict_candidates.append(tot_item)
+    candidates.append(
+        {
+            "selection_code": tot_code,
+            "line": line_tot,
+            "edge": diff_tot,
+            "model_prob": tot_prob,
+            "score": tot_score,
+        }
+    )
 
-    pool = strict_candidates if strict_candidates else fallback_candidates
-    pool.sort(
+    # 80+ bandina girmeyen ama en yuksek olasilik/marj veren adaylari one cikar
+    qualified_80 = [c for c in candidates if _qualifies_80_plus(c)]
+    qualified_80.sort(
         key=lambda x: (int(x["score"]), float(x["model_prob"]), float(x["edge"])),
         reverse=True,
     )
 
-    best_one = pool[0]
-    high_conf_80_plus = [c for c in pool if int(c["score"]) >= 80]
+    non_80_sorted = sorted(
+        [c for c in candidates if not _qualifies_80_plus(c)],
+        key=lambda x: (float(x["model_prob"]), float(x["edge"])),
+        reverse=True,
+    )
+    # 80+ aday cikmayan maclarda en guclu secimin puanini 79'da sabitleyerek 80+ bandini kirletmeyelim
+    best_fallback = dict(non_80_sorted[0])
+    if int(best_fallback["score"]) >= 80:
+        best_fallback["score"] = 79
 
     chosen: list[dict[str, Any]] = []
-    seen_codes: set[str] = set()
-    for item in [best_one] + high_conf_80_plus:
-        key = f"{item['selection_code']}|{item['line']}"
-        if key not in seen_codes:
-            seen_codes.add(key)
-            chosen.append(item)
+    seen_keys: set[str] = set()
+
+    if qualified_80:
+        for item in qualified_80:
+            key = f"{item['selection_code']}|{item['line']}"
+            if key not in seen_keys:
+                seen_keys.add(key)
+                chosen.append(item)
+    else:
+        chosen.append(best_fallback)
 
     return chosen
 
