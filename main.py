@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import yaml
 
 from src.adapters.euroleague import fetch_euroleague_matches
@@ -22,6 +23,22 @@ def _parse_match_dt(start_time_utc: str | None, fallback_utc: datetime) -> datet
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     except Exception:
         return fallback_utc
+
+
+def _format_kickoff_local(match, tz_name: str) -> str:
+    raw_local = getattr(match, "kickoff_local", None)
+    if raw_local:
+        return str(raw_local)
+    raw_utc = getattr(match, "start_time_utc", None)
+    if raw_utc:
+        try:
+            dt_utc = datetime.fromisoformat(str(raw_utc).replace("Z", "+00:00"))
+            if dt_utc.tzinfo is None:
+                dt_utc = dt_utc.replace(tzinfo=timezone.utc)
+            return dt_utc.astimezone(ZoneInfo(tz_name)).strftime("%d.%m.%Y %H:%M")
+        except Exception:
+            pass
+    return "-"
 
 
 def _team_to_input(
@@ -129,7 +146,7 @@ def run() -> None:
             "target_window": match.target_window,
             "home_name": match.home_team.name,
             "away_name": match.away_team.name,
-            "kickoff_local": match.kickoff_local,
+            "kickoff_local": _format_kickoff_local(match, tz_name),
             "expected_margin_home": proj.expected_margin_home,
             "expected_total_points": proj.expected_total_points,
             "expected_pace": proj.expected_pace,
