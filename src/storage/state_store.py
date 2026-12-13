@@ -3,16 +3,30 @@ from pathlib import Path
 from typing import Any
 
 
+def _default_state() -> dict[str, Any]:
+    return {
+        "bot_name": "basketelegramst",
+        "last_run_utc": None,
+        "signals": {},
+        "stats": {
+            "won": 0,
+            "lost": 0,
+            "settled": 0,
+            "win_rate_pct": 0.0,
+        },
+    }
+
+
 def load_state(path: str = "data/signals_state.json") -> dict[str, Any]:
     p = Path(path)
     if not p.exists():
-        return {
-            "bot_name": "basketelegramst",
-            "last_run_utc": None,
-            "processed_updates_offset": 0,
-            "signals": {},
-        }
-    return json.loads(p.read_text(encoding="utf-8"))
+        return _default_state()
+    data = json.loads(p.read_text(encoding="utf-8"))
+    base = _default_state()
+    base.update(data)
+    if "stats" not in base or not isinstance(base["stats"], dict):
+        base["stats"] = _default_state()["stats"]
+    return base
 
 
 def save_state(state: dict[str, Any], path: str = "data/signals_state.json") -> None:
