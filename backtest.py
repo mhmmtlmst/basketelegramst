@@ -38,7 +38,7 @@ DEFAULT_ODDS_BY_MARKET: dict[str, float] = {
 
 LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
     "NBA": {
-        "sport_path": "basketball/nba/scoreboard",
+        "sport_paths": ["basketball/nba/scoreboard"],
         "id_prefix": "NBA_",
         "prior_ppg": 112.0,
         "prior_oppg": 112.0,
@@ -48,9 +48,13 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "home_court_pts": 1.8,
         "margin_std": 11.5,
         "total_std": 12.0,
+        "half_periods": 2,
     },
     "EUROLEAGUE": {
-        "sport_path": "basketball/mens-euroleague/scoreboard",
+        "sport_paths": [
+            "basketball/mens-euroleague/scoreboard",
+            "basketball/euroleague/scoreboard",
+        ],
         "id_prefix": "EL_ESPN_",
         "prior_ppg": 80.5,
         "prior_oppg": 80.5,
@@ -60,6 +64,7 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "home_court_pts": 2.2,
         "margin_std": 9.8,
         "total_std": 10.5,
+        "half_periods": 2,
     },
 }
 
@@ -85,6 +90,22 @@ def _normal_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def _extract_first_half_points(comp_team: dict[str, Any], half_periods: int = 2) -> float | None:
+    linescores = comp_team.get("linescores")
+    if not isinstance(linescores, list) or len(linescores) < half_periods:
+        return None
+    total_h1 = 0.0
+    for idx in range(half_periods):
+        item = linescores[idx]
+        if not isinstance(item, dict):
+            return None
+        try:
+            total_h1 += float(item.get("value"))
+        except (TypeError, ValueError):
+            return None
+    return total_h1
+
+
 def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, Any]]:
     cfg = LEAGUE_CONFIG.get(league)
     if not cfg:
@@ -93,20 +114,27 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
     now_utc = datetime.now(timezone.utc)
     seen_ids: set[str] = set()
     games: list[dict[str, Any]] = []
-    sport_path = cfg["sport_path"]
+    sport_paths: list[str] = list(cfg.get("sport_paths") or [])
     id_prefix = cfg["id_prefix"]
+    half_periods = int(cfg.get("half_periods", 2))
 
     for offset in range(days_back, 0, -1):
         day = (now_utc - timedelta(days=offset)).strftime("%Y%m%d")
-        url = f"https://site.api.espn.com/apis/site/v2/sports/{sport_path}?dates={day}"
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=20)
-            resp.raise_for_status()
-            events = resp.json().get("events", [])
-        except Exception:
-            continue
+        day_events: list[dict[str, Any]] = []
 
-        for ev in events:
+        for sport_path in sport_paths:
+            url = f"https://site.api.espn.com/apis/site/v2/sports/{sport_path}?dates={day}"
+            try:
+                resp = requests.get(url, headers=HEADERS, timeout=20)
+                resp.raise_for_status()
+                evs = resp.json().get("events", [])
+                if isinstance(evs, list) and evs:
+                    day_events = evs
+                    break
+            except Exception:
+                continue
+
+        for ev in day_events:
             ev_id = str(ev.get("id") or "")
             if not ev_id or ev_id in seen_ids:
                 continue
@@ -135,6 +163,9 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
             except (TypeError, ValueError):
                 continue
 
+            home_h1 = _extract_first_half_points(home_c, half_periods=half_periods)
+            away_h1 = _extract_first_half_points(away_c, half_periods=half_periods)
+
             start_date_str = str(ev.get("date") or "")
             try:
                 start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
@@ -150,6 +181,8 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
                     "away_name": away_name,
                     "home_pts": home_pts,
                     "away_pts": away_pts,
+                    "home_h1": home_h1,
+                    "away_h1": away_h1,
                     "start_dt": start_dt,
                 }
             )
@@ -178,6 +211,7 @@ def _rest_adjustment(
 
 def _build_prior_team_metrics(
     team_name: str,
+    is_home: bool,
     league: str,
     game_dt: datetime,
     history_by_team: dict[str, list[dict[str, float]]],
@@ -197,6 +231,8 @@ def _build_prior_team_metrics(
             "pace": prior_pace,
             "ortg": round((prior_ppg / max(prior_pace, 50.0)) * 100.0, 2),
             "drtg": round((prior_oppg / max(prior_pace, 50.0)) * 100.0, 2),
+            "h1_ppg": round(prior_ppg * 0.49, 2),
+            "h1_oppg": round(prior_oppg * 0.49, 2),
             "rest_conf": rest_conf,
             "form_delta": 0.0,
             "sample_size": float(len(rows)),
@@ -204,18 +240,40 @@ def _build_prior_team_metrics(
 
     recent_15 = rows[-15:]
     n15 = float(len(recent_15))
-    base_ppg = sum(r["for_pts"] for r in recent_15) / n15
-    base_oppg = sum(r["against_pts"] for r in recent_15) / n15
+    all_ppg = sum(r["for_pts"] for r in recent_15) / n15
+    all_oppg = sum(r["against_pts"] for r in recent_15) / n15
     pace = sum(r["est_pace"] for r in recent_15) / n15
+
+    # Ev / Deplasman ayri ortalamalar (son 10 ilgili mac)
+    venue_rows = [r for r in rows if bool(r.get("is_home", 0.0) > 0.5) == is_home][-10:]
+    if len(venue_rows) >= 2:
+        nv = float(len(venue_rows))
+        venue_ppg = sum(r["for_pts"] for r in venue_rows) / nv
+        venue_oppg = sum(r["against_pts"] for r in venue_rows) / nv
+        # %60 mekan ortalamasi + %40 genel ortalama
+        ppg_base = (venue_ppg * 0.60) + (all_ppg * 0.40)
+        oppg_base = (venue_oppg * 0.60) + (all_oppg * 0.40)
+    else:
+        ppg_base = all_ppg
+        oppg_base = all_oppg
 
     recent_5 = rows[-5:]
     n5 = float(len(recent_5))
     form5_ppg = sum(r["for_pts"] for r in recent_5) / n5
     form5_oppg = sum(r["against_pts"] for r in recent_5) / n5
 
-    blended_ppg = (base_ppg * 0.65) + (form5_ppg * 0.35) + rest_pts
-    blended_oppg = (base_oppg * 0.65) + (form5_oppg * 0.35) - (rest_pts * 0.5)
-    form_delta = (form5_ppg - form5_oppg) - (base_ppg - base_oppg)
+    blended_ppg = (ppg_base * 0.65) + (form5_ppg * 0.35) + rest_pts
+    blended_oppg = (oppg_base * 0.65) + (form5_oppg * 0.35) - (rest_pts * 0.5)
+    form_delta = (form5_ppg - form5_oppg) - (all_ppg - all_oppg)
+
+    h1_rows = [r for r in recent_15 if r.get("h1_for") is not None and r.get("h1_against") is not None]
+    if len(h1_rows) >= 2:
+        nh = float(len(h1_rows))
+        h1_ppg = sum(float(r["h1_for"]) for r in h1_rows) / nh
+        h1_oppg = sum(float(r["h1_against"]) for r in h1_rows) / nh
+    else:
+        h1_ppg = blended_ppg * 0.49
+        h1_oppg = blended_oppg * 0.49
 
     ortg = (blended_ppg / max(pace, 50.0)) * 100.0
     drtg = (blended_oppg / max(pace, 50.0)) * 100.0
@@ -226,6 +284,8 @@ def _build_prior_team_metrics(
         "pace": round(pace, 2),
         "ortg": round(ortg, 2),
         "drtg": round(drtg, 2),
+        "h1_ppg": round(h1_ppg, 2),
+        "h1_oppg": round(h1_oppg, 2),
         "rest_conf": rest_conf,
         "form_delta": round(form_delta, 2),
         "sample_size": n15,
@@ -238,8 +298,9 @@ def _evaluate_match_selections(
     cfg: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """
-    1) Her mac icin en az 1 sinyal dondurur.
-    2) Birden fazla 80+ guven puanli secenek varsa hepsini listeye ekler.
+    1) Dusuk verimli pazarlari (MS1, HMS1, IY2) daha siki marj/guven sartlariyla filtreler.
+    2) Her mac icin en az 1 sinyal dondurur.
+    3) Birden fazla 80+ guven puanli secenek varsa hepsini listeye ekler.
     """
     pace = max(
         float(cfg["min_pace"]),
@@ -253,32 +314,41 @@ def _evaluate_match_selections(
     margin = exp_home - exp_away
     total = exp_home + exp_away
 
+    # Ilk yari projeksiyonu (gercek H1 ortalamalari + mac geneli farkin olcegi)
+    h1_home_est = ((home_m.get("h1_ppg", exp_home * 0.49) + away_m.get("h1_oppg", exp_away * 0.49)) * 0.5) + (hc * 0.45)
+    h1_away_est = ((away_m.get("h1_ppg", exp_away * 0.49) + home_m.get("h1_oppg", exp_home * 0.49)) * 0.5) - (hc * 0.45)
+    exp_iy_margin = (h1_home_est - h1_away_est) * 0.65 + (margin * 0.52) * 0.35
+
     m_std = float(cfg["margin_std"])
     t_std = float(cfg["total_std"])
 
     rest_edge = float(home_m.get("rest_conf", 0.0)) - float(away_m.get("rest_conf", 0.0))
     form_edge = float(home_m.get("form_delta", 0.0)) - float(away_m.get("form_delta", 0.0))
 
-    all_candidates: list[dict[str, Any]] = []
+    strict_candidates: list[dict[str, Any]] = []
+    fallback_candidates: list[dict[str, Any]] = []
 
-    # 1. Mac Sonucu (MS1 / MS2)
+    # 1. Mac Sonucu (MS1 / MS2) - MS1 icin siki marj esigi (en az 7.0 sayi)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
     ms_prob = _normal_cdf(max(abs_m, 0.5) / m_std)
     ms_bonus = (rest_edge * side_sign * 1.2) + max(-3.0, min(3.0, form_edge * side_sign * 0.4))
     ms_score = min(100, max(50, int(round(ms_prob * 100 + ms_bonus))))
-    all_candidates.append(
-        {
-            "selection_code": ms_code,
-            "line": None,
-            "edge": abs_m,
-            "model_prob": ms_prob,
-            "score": ms_score,
-        }
-    )
+    ms_item = {
+        "selection_code": ms_code,
+        "line": None,
+        "edge": abs_m,
+        "model_prob": ms_prob,
+        "score": ms_score,
+    }
+    fallback_candidates.append(ms_item)
+    if ms_code == "MS2" and abs_m >= 4.0:
+        strict_candidates.append(ms_item)
+    elif ms_code == "MS1" and abs_m >= 7.0 and ms_score >= 72:
+        strict_candidates.append(ms_item)
 
-    # 2. Handikap (HMS1 / HMS2)
+    # 2. Handikap (HMS1 / HMS2) - HMS1 icin ekstra marj sarti
     if margin >= 0:
         handicap_line = -math.floor(abs_m * 2.0) / 2.0
         if handicap_line == 0.0:
@@ -294,41 +364,46 @@ def _evaluate_match_selections(
 
     prob_h = _normal_cdf(max(edge_h, 0.5) / m_std)
     score_h = min(100, max(50, int(round(prob_h * 100 + form_edge * side_sign * 0.3))))
-    all_candidates.append(
-        {
-            "selection_code": code_h,
-            "line": handicap_line,
-            "edge": edge_h,
-            "model_prob": prob_h,
-            "score": score_h,
-        }
-    )
+    h_item = {
+        "selection_code": code_h,
+        "line": handicap_line,
+        "edge": edge_h,
+        "model_prob": prob_h,
+        "score": score_h,
+    }
+    fallback_candidates.append(h_item)
+    if code_h == "HMS2" and edge_h >= 2.5:
+        strict_candidates.append(h_item)
+    elif code_h == "HMS1" and edge_h >= 4.5 and score_h >= 75:
+        strict_candidates.append(h_item)
 
-    # 3. Ilk Yari Taraf (IY1 / IY2)
-    exp_iy_margin = margin * 0.54
+    # 3. Ilk Yari Taraf (IY1 / IY2) - IY2 icin daha siki fark sarti
+    abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
-    iy_prob = _normal_cdf(max(abs(exp_iy_margin), 0.5) / (m_std * 0.68))
+    iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / (m_std * 0.68))
     iy_score = min(100, max(50, int(round(iy_prob * 100))))
-    all_candidates.append(
-        {
-            "selection_code": iy_code,
-            "line": None,
-            "edge": abs(exp_iy_margin),
-            "model_prob": iy_prob,
-            "score": iy_score,
-        }
-    )
+    iy_item = {
+        "selection_code": iy_code,
+        "line": None,
+        "edge": abs_iy_m,
+        "model_prob": iy_prob,
+        "score": iy_score,
+    }
+    fallback_candidates.append(iy_item)
+    if iy_code == "IY1" and abs_iy_m >= 2.2:
+        strict_candidates.append(iy_item)
+    elif iy_code == "IY2" and abs_iy_m >= 4.0 and iy_score >= 76:
+        strict_candidates.append(iy_item)
 
     # 4. Ilk Yari Handikap (HIY1 / HIY2)
-    abs_iy = abs(exp_iy_margin)
     if exp_iy_margin >= 0:
-        hiy_line = -math.floor(abs_iy * 2.0) / 2.0
+        hiy_line = -math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
         edge_hiy = abs(exp_iy_margin + hiy_line)
         code_hiy = "HIY1"
     else:
-        hiy_line = math.floor(abs_iy * 2.0) / 2.0
+        hiy_line = math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
         edge_hiy = abs(-exp_iy_margin + hiy_line)
@@ -336,15 +411,16 @@ def _evaluate_match_selections(
 
     prob_hiy = _normal_cdf(max(edge_hiy, 0.5) / (m_std * 0.68))
     score_hiy = min(100, max(50, int(round(prob_hiy * 100))))
-    all_candidates.append(
-        {
-            "selection_code": code_hiy,
-            "line": hiy_line,
-            "edge": edge_hiy,
-            "model_prob": prob_hiy,
-            "score": score_hiy,
-        }
-    )
+    hiy_item = {
+        "selection_code": code_hiy,
+        "line": hiy_line,
+        "edge": edge_hiy,
+        "model_prob": prob_hiy,
+        "score": score_hiy,
+    }
+    fallback_candidates.append(hiy_item)
+    if edge_hiy >= 2.0 and (code_hiy == "HIY2" or score_hiy >= 72):
+        strict_candidates.append(hiy_item)
 
     # 5. Toplam Sayi (ALT / UST)
     line_tot = round(total * 2.0) / 2.0
@@ -352,24 +428,25 @@ def _evaluate_match_selections(
     tot_code = "UST" if total >= line_tot else "ALT"
     tot_prob = _normal_cdf(max(diff_tot, 0.5) / t_std)
     tot_score = min(100, max(50, int(round(tot_prob * 100))))
-    all_candidates.append(
-        {
-            "selection_code": tot_code,
-            "line": line_tot,
-            "edge": diff_tot,
-            "model_prob": tot_prob,
-            "score": tot_score,
-        }
-    )
+    tot_item = {
+        "selection_code": tot_code,
+        "line": line_tot,
+        "edge": diff_tot,
+        "model_prob": tot_prob,
+        "score": tot_score,
+    }
+    fallback_candidates.append(tot_item)
+    if diff_tot >= 3.5:
+        strict_candidates.append(tot_item)
 
-    all_candidates.sort(
+    pool = strict_candidates if strict_candidates else fallback_candidates
+    pool.sort(
         key=lambda x: (int(x["score"]), float(x["model_prob"]), float(x["edge"])),
         reverse=True,
     )
 
-    # En guclu ana secim + 80 ustu guven puanli tum ek secenekler
-    best_one = all_candidates[0]
-    high_conf_80_plus = [c for c in all_candidates if int(c["score"]) >= 80]
+    best_one = pool[0]
+    high_conf_80_plus = [c for c in pool if int(c["score"]) >= 80]
 
     chosen: list[dict[str, Any]] = []
     seen_codes: set[str] = set()
@@ -382,11 +459,19 @@ def _evaluate_match_selections(
     return chosen
 
 
-def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> bool | None:
+def _selection_won(
+    sel: dict[str, Any],
+    home_pts: float,
+    away_pts: float,
+    home_h1: float | None = None,
+    away_h1: float | None = None,
+) -> bool | None:
     code = sel.get("selection_code", "")
     line = sel.get("line")
     margin = home_pts - away_pts
     total = home_pts + away_pts
+    has_h1 = home_h1 is not None and away_h1 is not None
+    h1_margin = (float(home_h1) - float(away_h1)) if has_h1 else (margin * 0.54)
 
     if code == "MS1":
         return margin > 0
@@ -401,17 +486,17 @@ def _selection_won(sel: dict[str, Any], home_pts: float, away_pts: float) -> boo
     if code == "ALT" and line is not None:
         return total < float(line)
     if code == "IY1":
-        return margin > 0
+        return h1_margin > 0
     if code == "IY2":
-        return margin < 0
+        return h1_margin < 0
     if code == "HIY1" and line is not None:
-        return (margin * 0.5 + float(line)) > 0
+        return (h1_margin + float(line)) > 0
     if code == "HIY2" and line is not None:
-        return (-margin * 0.5 + float(line)) > 0
+        return (-h1_margin + float(line)) > 0
     if code == "IY_MS_1_1":
-        return margin > 0
+        return h1_margin > 0 and margin > 0
     if code == "IY_MS_2_2":
-        return margin < 0
+        return h1_margin < 0 and margin < 0
     return None
 
 
@@ -517,20 +602,22 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
         away_name = g["away_name"]
         home_pts = g["home_pts"]
         away_pts = g["away_pts"]
+        home_h1 = g.get("home_h1")
+        away_h1 = g.get("away_h1")
         game_dt = g["start_dt"]
 
         team_hist = history_by_league_team[league]
         last_dt_map = last_game_dt_by_league_team[league]
 
-        home_m = _build_prior_team_metrics(home_name, league, game_dt, team_hist, last_dt_map)
-        away_m = _build_prior_team_metrics(away_name, league, game_dt, team_hist, last_dt_map)
+        home_m = _build_prior_team_metrics(home_name, True, league, game_dt, team_hist, last_dt_map)
+        away_m = _build_prior_team_metrics(away_name, False, league, game_dt, team_hist, last_dt_map)
 
         chosen_sels = _evaluate_match_selections(home_m, away_m, cfg)
         if chosen_sels:
             matches_with_signals += 1
 
         for sel in chosen_sels:
-            won_val = _selection_won(sel, home_pts, away_pts)
+            won_val = _selection_won(sel, home_pts, away_pts, home_h1=home_h1, away_h1=away_h1)
             if won_val is None:
                 continue
             records.append(
@@ -555,6 +642,9 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
             {
                 "for_pts": home_pts,
                 "against_pts": away_pts,
+                "h1_for": float(home_h1) if home_h1 is not None else float("nan"),
+                "h1_against": float(away_h1) if away_h1 is not None else float("nan"),
+                "is_home": 1.0,
                 "est_pace": actual_poss,
             }
         )
@@ -562,11 +652,22 @@ def run_backtest(days_back: int = 30) -> dict[str, Any]:
             {
                 "for_pts": away_pts,
                 "against_pts": home_pts,
+                "h1_for": float(away_h1) if away_h1 is not None else float("nan"),
+                "h1_against": float(home_h1) if home_h1 is not None else float("nan"),
+                "is_home": 0.0,
                 "est_pace": actual_poss,
             }
         )
         last_dt_map[_norm_team(home_name)] = game_dt
         last_dt_map[_norm_team(away_name)] = game_dt
+
+    # NaN degerleri temizleyelim ki ortalama hesaplamalarinda sorun cikmasin
+    for league_map in history_by_league_team.values():
+        for team_rows in league_map.values():
+            for row in team_rows:
+                if math.isnan(row["h1_for"]) or math.isnan(row["h1_against"]):
+                    row.pop("h1_for", None)
+                    row.pop("h1_against", None)
 
     print(
         f"\n[BACKTEST] Son {days_back} gunde tamamlanmis "
