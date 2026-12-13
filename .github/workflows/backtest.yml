@@ -24,4 +24,6 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run leakage-free backtest
+        env:
+          PYTHONPATH: .
         run: python -c "import backtest; backtest.run_backtest(days_back=int('${{ inputs.days_back || '30' }}'))"
