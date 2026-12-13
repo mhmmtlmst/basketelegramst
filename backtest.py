@@ -56,8 +56,6 @@ LEAGUE_CONFIG: dict[str, dict[str, Any]] = {
         "sport_paths": [
             "basketball/mens-euroleague/scoreboard",
             "basketball/euroleague/scoreboard",
-            "basketball/fiba-euroleague/scoreboard",
-            "basketball/eurocup/scoreboard",
         ],
         "id_prefix": "EL_",
         "prior_ppg": 80.5,
@@ -110,12 +108,78 @@ def _extract_first_half_points(comp_team: dict[str, Any], half_periods: int = 2)
     return total_h1
 
 
+def _extract_el_team_name(item: dict[str, Any], side: str) -> str:
+    if side == "home":
+        candidates = [
+            item.get("homeName"),
+            item.get("local"),
+            (item.get("home") or {}).get("name") if isinstance(item.get("home"), dict) else None,
+            ((item.get("home") or {}).get("club") or {}).get("name") if isinstance(item.get("home"), dict) else None,
+            (item.get("local") or {}).get("name") if isinstance(item.get("local"), dict) else None,
+        ]
+    else:
+        candidates = [
+            item.get("awayName"),
+            item.get("road"),
+            (item.get("away") or {}).get("name") if isinstance(item.get("away"), dict) else None,
+            ((item.get("away") or {}).get("club") or {}).get("name") if isinstance(item.get("away"), dict) else None,
+            (item.get("road") or {}).get("name") if isinstance(item.get("road"), dict) else None,
+        ]
+    for c in candidates:
+        if isinstance(c, str) and c.strip():
+            return c.strip()
+    return ""
+
+
+def _extract_el_score(item: dict[str, Any], side: str) -> float | None:
+    if side == "home":
+        candidates = [
+            item.get("homeScore"),
+            item.get("localScore"),
+            (item.get("home") or {}).get("score") if isinstance(item.get("home"), dict) else None,
+            (item.get("home") or {}).get("points") if isinstance(item.get("home"), dict) else None,
+        ]
+    else:
+        candidates = [
+            item.get("awayScore"),
+            item.get("roadScore"),
+            (item.get("away") or {}).get("score") if isinstance(item.get("away"), dict) else None,
+            (item.get("away") or {}).get("points") if isinstance(item.get("away"), dict) else None,
+        ]
+    for c in candidates:
+        if c is not None:
+            try:
+                return float(c)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _parse_el_datetime(item: dict[str, Any]) -> datetime | None:
+    for key in ("date", "startDate", "utcDate", "gamedate", "gameDate"):
+        raw = item.get(key)
+        if not raw:
+            continue
+        s = str(raw).strip()
+        try:
+            parsed = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except Exception:
+            pass
+        for fmt in ("%b %d, %Y", "%d/%m/%Y", "%Y-%m-%d", "%b %d, %Y %H:%M:%S"):
+            try:
+                return datetime.strptime(s[:20].strip(), fmt).replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+    return None
+
+
 def _parse_euroleague_official_games(
     cutoff_dt: datetime,
     start_dt_limit: datetime,
     seen_ids: set[str],
 ) -> list[dict[str, Any]]:
-    """EuroLeague resmi ucundan tamamlanmis maclari ceker ve tani bilgisi uretir."""
+    """EuroLeague resmi ucundan tamamlanmis maclari ceker."""
     games: list[dict[str, Any]] = []
     season_year = cutoff_dt.year if cutoff_dt.month >= 8 else cutoff_dt.year - 1
     season_codes = [f"E{season_year}", f"E{season_year - 1}"]
@@ -126,89 +190,64 @@ def _parse_euroleague_official_games(
         urls.append(f"https://live.euroleague.net/api/Games?seasoncode={sc}")
 
     raw_games: list[dict[str, Any]] = []
-    last_err = ""
+    chosen_url = ""
+    status_log: list[str] = []
+
     for url in urls:
+        short_name = f"{url.split('/')[2]}:{url.split('seasons/')[1].split('/')[0] if 'seasons/' in url else url.split('=')[-1]}"
         try:
             resp = requests.get(url, headers=HEADERS, timeout=20)
-            resp.raise_for_status()
+            code = resp.status_code
+            if code != 200:
+                status_log.append(f"{short_name}->HTTP{code}")
+                continue
             payload = resp.json()
-            if isinstance(payload, list) and payload:
-                raw_games = payload
-                break
-            if isinstance(payload, dict):
-                for key in ("data", "games", "items"):
-                    if isinstance(payload.get(key), list) and payload[key]:
-                        raw_games = payload[key]
+            items: list[dict[str, Any]] = []
+            if isinstance(payload, list):
+                items = [x for x in payload if isinstance(x, dict)]
+            elif isinstance(payload, dict):
+                for key in ("data", "games", "items", "Rows"):
+                    if isinstance(payload.get(key), list):
+                        items = [x for x in payload[key] if isinstance(x, dict)]
                         break
-            if raw_games:
+            status_log.append(f"{short_name}->200({len(items)})")
+            if items:
+                raw_games = items
+                chosen_url = short_name
                 break
         except Exception as exc:
-            last_err = f"{url.split('/')[2]}: {type(exc).__name__}"
+            status_log.append(f"{short_name}->{type(exc).__name__}")
             continue
 
-    if not raw_games and last_err:
-        print(f"[EL-DEBUG] Resmi kaynak bos/hatali ({last_err}).")
+    played_count = 0
+    in_range_count = 0
 
     for item in raw_games:
-        if not isinstance(item, dict):
-            continue
         played = item.get("played")
         status_str = str(item.get("status") or "").lower()
         is_done = bool(played is True or status_str in {"result", "finished", "final", "completed"})
         if not is_done:
             continue
+        played_count += 1
 
         game_code = str(item.get("gameCode") or item.get("id") or item.get("code") or "").strip()
         if not game_code or game_code in seen_ids:
             continue
 
-        home_name = str(
-            item.get("homeName")
-            or item.get("local")
-            or (item.get("home") or {}).get("name")
-            or ""
-        ).strip()
-        away_name = str(
-            item.get("awayName")
-            or item.get("road")
-            or (item.get("away") or {}).get("name")
-            or ""
-        ).strip()
-        if not home_name or not away_name:
+        home_name = _extract_el_team_name(item, "home")
+        away_name = _extract_el_team_name(item, "away")
+        home_pts = _extract_el_score(item, "home")
+        away_pts = _extract_el_score(item, "away")
+        if not home_name or not away_name or home_pts is None or away_pts is None:
             continue
 
-        try:
-            home_pts = float(
-                item.get("homeScore")
-                if item.get("homeScore") is not None
-                else (item.get("localScore") if item.get("localScore") is not None else (item.get("home") or {}).get("score"))
-            )
-            away_pts = float(
-                item.get("awayScore")
-                if item.get("awayScore") is not None
-                else (item.get("roadScore") if item.get("roadScore") is not None else (item.get("away") or {}).get("score"))
-            )
-        except (TypeError, ValueError):
-            continue
-
-        date_raw = str(item.get("date") or item.get("startDate") or item.get("utcDate") or "").strip()
-        start_dt: datetime | None = None
-        if date_raw:
-            try:
-                parsed = datetime.fromisoformat(date_raw.replace("Z", "+00:00"))
-                start_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-            except Exception:
-                for fmt in ("%b %d, %Y", "%d/%m/%Y", "%Y-%m-%d"):
-                    try:
-                        start_dt = datetime.strptime(date_raw[:12].strip(), fmt).replace(tzinfo=timezone.utc)
-                        break
-                    except Exception:
-                        pass
+        start_dt = _parse_el_datetime(item)
         if start_dt is None:
             continue
 
         if not (start_dt_limit <= start_dt <= cutoff_dt):
             continue
+        in_range_count += 1
 
         seen_ids.add(game_code)
         games.append(
@@ -225,6 +264,10 @@ def _parse_euroleague_official_games(
             }
         )
 
+    print(
+        f"[EL-DEBUG] Kaynaklar: {' | '.join(status_log)} | Secilen: {chosen_url or 'yok'} | "
+        f"Tamamlanan: {played_count} | Pencere ici: {in_range_count}"
+    )
     return games
 
 
@@ -234,7 +277,7 @@ def _fetch_completed_games(league: str, days_back: int = 30) -> list[dict[str, A
         return []
 
     now_utc = datetime.now(timezone.utc)
-    start_limit = now_utc - timedelta(days=days_back + 1)
+    start_limit = now_utc - timedelta(days=days_back + 2)
     seen_ids: set[str] = set()
     games: list[dict[str, Any]] = []
     sport_paths: list[str] = list(cfg.get("sport_paths") or [])
@@ -425,13 +468,13 @@ def _qualifies_80_plus(item: dict[str, Any]) -> bool:
         return True
 
     if code == "HMS2":
-        return edge >= 6.0 and prob >= 0.78
+        return edge >= 6.5 and prob >= 0.79
     if code == "MS2":
         return edge >= 8.5 and prob >= 0.81
     if code == "MS1":
-        return edge >= 11.5 and prob >= 0.84
+        return edge >= 13.0 and prob >= 0.86
     if code == "HIY2":
-        return edge >= 4.5 and prob >= 0.80
+        return edge >= 5.5 and prob >= 0.82
     if code in {"IY1", "IY2", "HMS1", "HIY1"}:
         return edge >= 7.5 and prob >= 0.86
     if code in {"ALT", "UST"}:
@@ -472,7 +515,6 @@ def _evaluate_match_selections(
 
     candidates: list[dict[str, Any]] = []
 
-    # 1. Mac Sonucu (MS1 / MS2)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
@@ -489,7 +531,6 @@ def _evaluate_match_selections(
         }
     )
 
-    # 2. Handikap (HMS1 / HMS2)
     if margin >= 0:
         handicap_line = -math.floor(abs_m * 2.0) / 2.0
         if handicap_line == 0.0:
@@ -515,7 +556,6 @@ def _evaluate_match_selections(
         }
     )
 
-    # 3. Ilk Yari Taraf (IY1 / IY2)
     abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
     iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / (m_std * 0.68))
@@ -530,7 +570,6 @@ def _evaluate_match_selections(
         }
     )
 
-    # 4. Ilk Yari Handikap (HIY1 / HIY2)
     if exp_iy_margin >= 0:
         hiy_line = -math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
@@ -556,7 +595,6 @@ def _evaluate_match_selections(
         }
     )
 
-    # 5. Toplam Sayi (ALT / UST)
     line_tot = round(total * 2.0) / 2.0
     diff_tot = abs(total - line_tot)
     tot_code = "UST" if total >= line_tot else "ALT"
