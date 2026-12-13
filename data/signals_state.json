@@ -1,6 +1,60 @@
 {
   "bot_name": "basketelegramst",
-  "last_run_utc": null,
+  "last_run_utc": "2026-12-13T00:01:42.909460+00:00",
   "processed_updates_offset": 0,
-  "signals": {}
+  "signals": {
+    "EL_20261213_001|ALT": {
+      "match_id": "EL_20261213_001",
+      "league": "EUROLEAGUE",
+      "target_window": "TODAY",
+      "created_at_utc": "2026-12-13T00:01:42.909460+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "ALT",
+          "line": 157.5,
+          "odds": 1.9,
+          "model_prob": 0.7457,
+          "expected_value": 0.4168,
+          "score": 89
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    },
+    "NBA_20261213_001|ALT_IY1": {
+      "match_id": "NBA_20261213_001",
+      "league": "NBA",
+      "target_window": "TODAY",
+      "created_at_utc": "2026-12-13T00:01:42.909460+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "ALT",
+          "line": 224.5,
+          "odds": 1.9,
+          "model_prob": 0.92,
+          "expected_value": 0.748,
+          "score": 100
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "odds": 1.55,
+          "model_prob": 0.7793,
+          "expected_value": 0.2079,
+          "score": 95
+        }
+      ],
+      "tracking": {
+        "user_action": "PENDING",
+        "result": "OPEN",
+        "stake_try": 600.0
+      }
+    }
+  }
 }
