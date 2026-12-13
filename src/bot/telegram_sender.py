@@ -12,7 +12,6 @@ def _fmt_line(line: float | None) -> str:
 def format_signal_message(
     match_info: dict[str, Any],
     selections: list[dict[str, Any]],
-    stake_try: float,
     stats: dict[str, Any],
     stake_pct: float = 2.0,
 ) -> str:
@@ -44,16 +43,14 @@ def format_signal_message(
             f"• <b>{code}{line_str}</b> | Skor: <code>{score}</code> | Olasilik: <code>%{prob_pct:.1f}</code> | Fark/Edge: <code>{edge:.2f}</code>"
         )
 
-    effective_cash = stats.get("effective_cash")
-    cash_line = f" | Guncel Kasa: <code>{float(effective_cash):,.0f} TRY</code>" if effective_cash is not None else ""
     lines.extend(
         [
             "",
-            f"💰 Onerilen Bahis: <code>{stake_try:,.0f} TRY</code> (<code>%{stake_pct:.1f}</code>){cash_line}",
+            f"📌 Bahis Orani: <code>%{float(stake_pct):.1f}</code>",
             (
                 f"📈 Gecmis: <code>{stats.get('won', 0)}W / {stats.get('lost', 0)}L</code> "
                 f"(<code>%{float(stats.get('win_rate_pct') or 0.0):.1f}</code> | "
-                f"Kasa: <code>{float(stats.get('bankroll_delta_pct') or 0.0):+.2f}%</code>)"
+                f"Kasa Etkisi: <code>{float(stats.get('bankroll_delta_pct') or 0.0):+.2f}%</code>)"
             ),
         ]
     )
