@@ -33,13 +33,17 @@ def _eval_single_selection(
     if code == "MS2":
         return margin < 0
     if code == "HMS1" and line is not None:
-        return (margin + float(line)) > 0
+        diff = margin + float(line)
+        return None if diff == 0 else diff > 0
     if code == "HMS2" and line is not None:
-        return (-margin + float(line)) > 0
+        diff = -margin + float(line)
+        return None if diff == 0 else diff > 0
     if code == "UST" and line is not None:
-        return total > float(line)
+        diff = total - float(line)
+        return None if diff == 0 else diff > 0
     if code == "ALT" and line is not None:
-        return total < float(line)
+        diff = float(line) - total
+        return None if diff == 0 else diff > 0
 
     if home_h1 is not None and away_h1 is not None:
         h1_margin = float(home_h1) - float(away_h1)
@@ -48,9 +52,11 @@ def _eval_single_selection(
         if code == "IY2":
             return h1_margin < 0
         if code == "HIY1" and line is not None:
-            return (h1_margin + float(line)) > 0
+            diff = h1_margin + float(line)
+            return None if diff == 0 else diff > 0
         if code == "HIY2" and line is not None:
-            return (-h1_margin + float(line)) > 0
+            diff = -h1_margin + float(line)
+            return None if diff == 0 else diff > 0
 
     return None
 
