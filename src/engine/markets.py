@@ -29,22 +29,22 @@ def qualifies_80_plus(sel: ScoredSelection) -> bool:
 
     if score < 80:
         return False
-    if score >= 90 and prob >= 0.82:
+    if score >= 90 and prob >= 0.84:
         return True
     if code == "HMS2":
         return edge >= 6.5 and prob >= 0.79
     if code == "HMS1":
-        return edge >= 7.0 and prob >= 0.80
+        return edge >= 11.0 and prob >= 0.86
     if code == "MS2":
-        return edge >= 8.5 and prob >= 0.81
+        return edge >= 10.5 and prob >= 0.84
     if code == "MS1":
         return edge >= 12.0 and prob >= 0.84
     if code in {"HIY1", "HIY2"}:
-        return edge >= 5.5 and prob >= 0.80
+        return edge >= 6.0 and prob >= 0.81
     if code in {"IY1", "IY2"}:
-        return edge >= 6.0 and prob >= 0.80
+        return edge >= 6.5 and prob >= 0.81
     if code in {"ALT", "UST"}:
-        return edge >= 6.0 and prob >= 0.79
+        return edge >= 10.5 and prob >= 0.85
     return False
 
 
