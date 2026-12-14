@@ -94,6 +94,8 @@ def _should_send_signal(existing: dict, sel_dicts: list[dict], state: dict, matc
     existing_tracking = existing.get("tracking", {})
     if existing_tracking.get("result") in ("WON", "LOST"):
         return False
+    if not existing.get("last_sent_at_utc"):
+        return True
     prev_codes = [
         (s.get("selection_code"), s.get("line"))
         for s in existing.get("selections", [])
@@ -159,6 +161,7 @@ def run() -> None:
         existing = state["signals"].get(sig_key, {})
         should_send = _should_send_signal(existing, sel_dicts, state, match.match_id)
 
+        delivered = False
         if should_send:
             match_info = {
                 "league": match.league,
@@ -172,8 +175,9 @@ def run() -> None:
             }
             msg_text = format_signal_message(match_info, sel_dicts, stats)
             if bot_token and chat_id:
-                send_signal_message(bot_token, chat_id, msg_text)
-                sent_count += 1
+                delivered = send_signal_message(bot_token, chat_id, msg_text)
+                if delivered:
+                    sent_count += 1
 
         existing_tracking = existing.get("tracking", {})
         preserved_result = existing_tracking.get("result")
@@ -195,7 +199,7 @@ def run() -> None:
             "start_time_utc": match.start_time_utc,
             "target_window": match.target_window,
             "created_at_utc": existing.get("created_at_utc") or now_utc.isoformat(),
-            "last_sent_at_utc": now_utc.isoformat() if should_send else existing.get("last_sent_at_utc"),
+            "last_sent_at_utc": now_utc.isoformat() if delivered else existing.get("last_sent_at_utc"),
             "selections": sel_dicts,
             "tracking": tracking_data,
         }
