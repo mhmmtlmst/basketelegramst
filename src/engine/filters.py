@@ -10,6 +10,8 @@ def filter_selections(
     if not selections:
         return []
 
+    max_allowed = max(1, int(max_signals_per_match or 1))
+
     qualified_80 = [c for c in selections if qualifies_80_plus(c)]
     qualified_80.sort(
         key=lambda x: (int(x.score), float(x.model_prob), float(x.edge)),
@@ -24,6 +26,8 @@ def filter_selections(
             if key not in seen_keys:
                 seen_keys.add(key)
                 chosen.append(item)
+                if len(chosen) >= max_allowed:
+                    break
         return chosen
 
     non_80_candidates = [
@@ -37,7 +41,7 @@ def filter_selections(
     non_80_sorted = sorted(
         non_80_candidates,
         key=lambda x: (
-            1 if x.selection_code in {"HMS2", "HIY2", "MS1"} else 0,
+            1 if x.selection_code in {"HMS2", "HMS1", "HIY2", "HIY1", "MS1", "MS2", "ALT", "UST"} else 0,
             float(x.model_prob),
             float(x.edge),
         ),
