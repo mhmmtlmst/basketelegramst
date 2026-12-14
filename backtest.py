@@ -1,246 +1,174 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
-import yaml
 
+from src.config import get_settings
+from src.db import Database
 from src.engine.filters import filter_selections
-from src.engine.live_metrics import (
-    LEAGUE_PRIOR_CONFIG,
-    _estimate_game_possessions,
-    build_backtest_aligned_team_metrics,
-    fetch_completed_history_games,
-    norm_team,
-)
-from src.engine.markets import ScoredSelection, evaluate_all_markets
-from src.engine.projection import TeamInput, build_projection
+from src.engine.markets import evaluate_all_markets
+from src.engine.projection import build_match_projection
+from src.engine.settlement import settle_selection
 
 
-def _eval_single_selection(sel: ScoredSelection, home_pts: float, away_pts: float) -> bool | None:
-    code = sel.selection_code
-    line = sel.line
-    margin = float(home_pts) - float(away_pts)
-    total = float(home_pts) + float(away_pts)
-
-    if code == "MS1":
-        return margin > 0
-    if code == "MS2":
-        return margin < 0
-    if code == "HMS1" and line is not None:
-        return (margin + float(line)) > 0
-    if code == "HMS2" and line is not None:
-        return (-margin + float(line)) > 0
-    if code == "UST" and line is not None:
-        return total > float(line)
-    if code == "ALT" and line is not None:
-        return total < float(line)
-    return None
+def _parse_iso_dt(value: Any) -> datetime | None:
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        raw = str(value).strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(raw)
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
-def _build_team_input_from_history(
-    team_name: str,
-    side: str,
-    league: str,
-    game_dt: datetime,
-    team_hist: dict[str, list[dict[str, float | None]]],
-    last_dt_map: dict[str, datetime],
-) -> TeamInput:
-    aligned = build_backtest_aligned_team_metrics(
-        team_name=team_name,
-        league=league,
-        game_dt=game_dt,
-        history_by_team=team_hist,
-        last_game_dt_by_team=last_dt_map,
-    )
-    prev_dt = last_dt_map.get(norm_team(team_name))
-    rest_days = max(1, int((game_dt - prev_dt).total_seconds() // 86400)) if prev_dt else 2
-    is_b2b = bool(prev_dt and ((game_dt - prev_dt).total_seconds() <= 28.0 * 3600.0))
-
-    return TeamInput(
-        name=team_name,
-        side=side,
-        pace=aligned["pace"],
-        ortg=aligned["ortg"],
-        drtg=aligned["drtg"],
-        rest_days=rest_days,
-        is_back_to_back=is_b2b,
-        missing_impact=0.0,
-        rest_conf=aligned["rest_conf"],
-        form_delta=aligned["form_delta"],
-        h1_ppg=aligned["h1_ppg"],
-        h1_oppg=aligned["h1_oppg"],
+def _match_has_scores(match: dict[str, Any]) -> bool:
+    return (
+        match.get("home_score") is not None
+        and match.get("away_score") is not None
     )
 
 
-def _summarize_records(records: list[tuple[int, bool]]) -> tuple[int, int, float]:
-    won = sum(1 for _, w in records if w)
-    lost = sum(1 for _, w in records if not w)
-    total_cnt = won + lost
-    rate = round((won / total_cnt) * 100.0, 1) if total_cnt > 0 else 0.0
-    return won, lost, rate
+def _format_record(stats: dict[str, int]) -> str:
+    wins = stats["W"]
+    losses = stats["L"]
+    total = wins + losses
+    rate = (wins / total * 100.0) if total > 0 else 0.0
+    return f"{total:3d} sinyal | {wins:3d}W / {losses:2d}L | Basari: %{rate:5.1f}"
 
 
-def _print_scope_block(title: str, records: list[tuple[int, bool]]) -> None:
-    won, lost, rate = _summarize_records(records)
-    print(f"--- {title} ---")
-    print(f"Toplam Sinyal        : {len(records)}")
-    print(f"Kazanan / Kayip      : {won}W / {lost}L")
-    print(f"Basari Orani         : %{rate:.1f}")
+def run_backtest(days_back: int = 90) -> dict[str, Any]:
+    settings = get_settings()
+    db = Database(settings.database_url)
 
-
-def run_backtest(
-    leagues: tuple[str, ...] = ("NBA", "EUROLEAGUE"),
-    days_back: int = 90,
-    config_path: str = "config/settings.yml",
-) -> dict[str, Any]:
-    cfg = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
     now_utc = datetime.now(timezone.utc)
+    cutoff_dt = now_utc - timedelta(days=max(1, int(days_back)))
 
-    all_records: list[tuple[int, bool]] = []
-    by_league_records: dict[str, list[tuple[int, bool]]] = {lg: [] for lg in leagues}
-    by_market_records: dict[str, list[tuple[int, bool]]] = defaultdict(list)
-
-    league_game_counts: dict[str, int] = {}
-    signaled_matches = 0
-    total_evaluated_matches = 0
-
-    for lg in leagues:
-        prior_cfg = LEAGUE_PRIOR_CONFIG.get(lg)
-        league_cfg = cfg.get("leagues", {}).get(lg, {})
-        if not prior_cfg:
+    all_matches = db.get_all_matches()
+    finished_matches: list[dict[str, Any]] = []
+    for m in all_matches:
+        if not _match_has_scores(m):
             continue
+        commence = _parse_iso_dt(m.get("commence_time"))
+        if commence is not None and commence >= cutoff_dt:
+            finished_matches.append(m)
 
-        min_score = int(league_cfg.get("min_score", 80))
-        min_prob = float(league_cfg.get("min_prob", 0.78))
-        max_signals = int(league_cfg.get("max_signals_per_match", 2))
-        reg_minutes = 48 if lg == "NBA" else 40
+    finished_matches.sort(key=lambda x: str(x.get("commence_time") or ""))
 
-        games = fetch_completed_history_games(lg, now_utc, days_back=days_back)
-        team_hist: dict[str, list[dict[str, float | None]]] = defaultdict(list)
-        last_dt_map: dict[str, datetime] = {}
-        warmup_cutoff = now_utc - timedelta(days=days_back)
-        eval_count_lg = 0
+    nba_count = sum(1 for m in finished_matches if str(m.get("league", "")).upper() == "NBA")
+    el_count = sum(1 for m in finished_matches if str(m.get("league", "")).upper() != "NBA")
 
-        for g in games:
-            home_name = str(g["home_name"])
-            away_name = str(g["away_name"])
-            home_pts = float(g["home_pts"])
-            away_pts = float(g["away_pts"])
-            home_h1 = g.get("home_h1")
-            away_h1 = g.get("away_h1")
-            game_dt: datetime = g["start_dt"]
-
-            if game_dt >= warmup_cutoff:
-                eval_count_lg += 1
-                total_evaluated_matches += 1
-
-                home_in = _build_team_input_from_history(
-                    home_name, "home", lg, game_dt, team_hist, last_dt_map
-                )
-                away_in = _build_team_input_from_history(
-                    away_name, "away", lg, game_dt, team_hist, last_dt_map
-                )
-                proj = build_projection(home_in, away_in, reg_minutes)
-                scored = evaluate_all_markets(proj, is_nba=(lg == "NBA"))
-                picked = filter_selections(
-                    scored,
-                    min_score=min_score,
-                    min_prob=min_prob,
-                    max_signals_per_match=max_signals,
-                )
-
-                if picked:
-                    match_had_valid = False
-                    for item in picked:
-                        w = _eval_single_selection(item, home_pts, away_pts)
-                        if w is not None:
-                            match_had_valid = True
-                            rec = (int(item.score), bool(w))
-                            all_records.append(rec)
-                            by_league_records[lg].append(rec)
-                            by_market_records[str(item.selection_code)].append(rec)
-                    if match_had_valid:
-                        signaled_matches += 1
-
-            hm = build_backtest_aligned_team_metrics(home_name, lg, game_dt, team_hist, last_dt_map)
-            am = build_backtest_aligned_team_metrics(away_name, lg, game_dt, team_hist, last_dt_map)
-            est_game_pace = max(
-                float(prior_cfg["min_pace"]),
-                min(float(prior_cfg["max_pace"]), (hm["pace"] + am["pace"]) * 0.5),
-            )
-            est_poss = _estimate_game_possessions(
-                home_pts=home_pts,
-                away_pts=away_pts,
-                est_game_pace=est_game_pace,
-                prior_ppg=float(prior_cfg["prior_ppg"]),
-                prior_pace=float(prior_cfg["prior_pace"]),
-                min_pace=float(prior_cfg["min_pace"]),
-                max_pace=float(prior_cfg["max_pace"]),
-            )
-
-            team_hist[norm_team(home_name)].append(
-                {
-                    "for_pts": home_pts,
-                    "against_pts": away_pts,
-                    "h1_for": float(home_h1) if home_h1 is not None else None,
-                    "h1_against": float(away_h1) if away_h1 is not None else None,
-                    "est_pace": est_poss,
-                }
-            )
-            team_hist[norm_team(away_name)].append(
-                {
-                    "for_pts": away_pts,
-                    "against_pts": home_pts,
-                    "h1_for": float(away_h1) if away_h1 is not None else None,
-                    "h1_against": float(home_h1) if home_h1 is not None else None,
-                    "est_pace": est_poss,
-                }
-            )
-            last_dt_map[norm_team(home_name)] = game_dt
-            last_dt_map[norm_team(away_name)] = game_dt
-
-        league_game_counts[lg] = eval_count_lg
-
-    nba_cnt = league_game_counts.get("NBA", 0)
-    el_cnt = league_game_counts.get("EUROLEAGUE", 0)
-    print(f"[BACKTEST] Son {days_back} gunde tamamlanmis {nba_cnt} NBA + {el_cnt} EUROLEAGUE maci bulundu")
-    print(f"(Sinyalli mac: {signaled_matches}/{total_evaluated_matches}).")
-    print("========================================")
-
-    _print_scope_block("GENEL (NBA + EUROLEAGUE)", all_records)
-    if "NBA" in by_league_records:
-        _print_scope_block("NBA", by_league_records["NBA"])
-    if "EUROLEAGUE" in by_league_records:
-        _print_scope_block("EUROLEAGUE", by_league_records["EUROLEAGUE"])
-
-    print("--- Pazar Bazli Performans ---")
-    for code in sorted(by_market_records.keys()):
-        m_recs = by_market_records[code]
-        m_won, m_lost, m_rate = _summarize_records(m_recs)
-        print(
-            f"  {code:<6}: {len(m_recs):>3} sinyal | {m_won:>3}W / {m_lost:>3}L | "
-            f"Basari: %{m_rate:>5.1f}"
-        )
-
-    print("--- Guven Derecesine Gore Kirilim ---")
-    for min_th, label in ((90, "90+ Guven"), (80, "80+ Guven"), (70, "70+ Guven")):
-        tier_recs = [r for r in all_records if r[0] >= min_th]
-        t_won, t_lost, t_rate = _summarize_records(tier_recs)
-        print(
-            f"  {label:<11}: {len(tier_recs):>3} sinyal | {t_won:>3}W / {t_lost:>3}L | "
-            f"Basari: %{t_rate:>5.1f}"
-        )
-    print("========================================")
-
-    won_all, lost_all, rate_all = _summarize_records(all_records)
-
-    return {
-        "total_signals": len(all_records),
-        "won": won_all,
-        "lost": lost_all,
-        "win_rate_pct": rate_all,
+    overall_stats = {"W": 0, "L": 0}
+    league_stats: dict[str, dict[str, int]] = {
+        "NBA": {"W": 0, "L": 0},
+        "EUROLEAGUE": {"W": 0, "L": 0},
+    }
+    market_stats: dict[str, dict[str, int]] = defaultdict(lambda: {"W": 0, "L": 0})
+    band_stats: dict[str, dict[str, int]] = {
+        "90+": {"W": 0, "L": 0},
+        "80+": {"W": 0, "L": 0},
+        "70+": {"W": 0, "L": 0},
     }
 
+    signaled_matches = 0
 
-if __name__ == "__main__":
-    run_backtest()
+    for match in finished_matches:
+        league = str(match.get("league", "")).upper()
+        is_nba = league == "NBA"
+        league_key = "NBA" if is_nba else "EUROLEAGUE"
+
+        commence = _parse_iso_dt(match.get("commence_time"))
+        history = db.get_team_history_before(
+            home_team=str(match.get("home_team") or ""),
+            away_team=str(match.get("away_team") or ""),
+            league=league,
+            before_dt=commence or now_utc,
+        )
+
+        proj = build_match_projection(match=match, history=history, is_nba=is_nba)
+        if getattr(proj, "expected_first_half_margin_home", 0.0) == 0.0 and float(proj.expected_margin_home) != 0.0:
+            proj.expected_first_half_margin_home = round(float(proj.expected_margin_home) * 0.5, 2)
+
+        raw_selections = evaluate_all_markets(
+            proj=proj,
+            is_nba=is_nba,
+            external_handicap_line=match.get("handicap_line"),
+            external_total_line=match.get("total_line"),
+        )
+
+        selected = filter_selections(
+            selections=raw_selections,
+            min_score=settings.min_score,
+            min_prob=settings.min_prob,
+            max_signals_per_match=settings.max_signals_per_match,
+        )
+
+        if not selected:
+            continue
+
+        signaled_matches += 1
+
+        for sel in selected:
+            outcome = settle_selection(match=match, selection=sel)
+            if outcome not in {"W", "L"}:
+                continue
+
+            overall_stats[outcome] += 1
+            league_stats[league_key][outcome] += 1
+            market_stats[sel.selection_code][outcome] += 1
+
+            score = int(sel.score)
+            if score >= 90:
+                band_stats["90+"][outcome] += 1
+            if score >= 80:
+                band_stats["80+"][outcome] += 1
+            if score >= 70:
+                band_stats["70+"][outcome] += 1
+
+    total_signals = overall_stats["W"] + overall_stats["L"]
+    overall_rate = (overall_stats["W"] / total_signals * 100.0) if total_signals > 0 else 0.0
+
+    nba_total = league_stats["NBA"]["W"] + league_stats["NBA"]["L"]
+    nba_rate = (league_stats["NBA"]["W"] / nba_total * 100.0) if nba_total > 0 else 0.0
+
+    el_total = league_stats["EUROLEAGUE"]["W"] + league_stats["EUROLEAGUE"]["L"]
+    el_rate = (league_stats["EUROLEAGUE"]["W"] / el_total * 100.0) if el_total > 0 else 0.0
+
+    print(f"[BACKTEST] Son {days_back} gunde tamamlanmis {nba_count} NBA + {el_count} EUROLEAGUE maci bulundu")
+    print(f"(Sinyalli mac: {signaled_matches}/{len(finished_matches)}).")
+    print()
+    print("==========================================")
+    print("--- GENEL (NBA + EUROLEAGUE) ---")
+    print(f"Toplam Sinyal       : {total_signals}")
+    print(f"Kazanan / Kayip     : {overall_stats['W']}W / {overall_stats['L']}L")
+    print(f"Basari Orani        : %{overall_rate:.1f}")
+    print("--- NBA ---")
+    print(f"Toplam Sinyal       : {nba_total}")
+    print(f"Kazanan / Kayip     : {league_stats['NBA']['W']}W / {league_stats['NBA']['L']}L")
+    print(f"Basari Orani        : %{nba_rate:.1f}")
+    print("--- EUROLEAGUE ---")
+    print(f"Toplam Sinyal       : {el_total}")
+    print(f"Kazanan / Kayip     : {league_stats['EUROLEAGUE']['W']}W / {league_stats['EUROLEAGUE']['L']}L")
+    print(f"Basari Orani        : %{el_rate:.1f}")
+    print("--- Pazar Bazli Performans ---")
+    for code in sorted(market_stats.keys()):
+        print(f"{code:6s}: {_format_record(market_stats[code])}")
+    print("--- Guven Derecesine Gore Kirilim ---")
+    for band in ["90+", "80+", "70+"]:
+        print(f"{band:4s} Guven : {_format_record(band_stats[band])}")
+    print("==========================================")
+
+    return {
+        "total_signals": total_signals,
+        "wins": overall_stats["W"],
+        "losses": overall_stats["L"],
+        "win_rate": round(overall_rate, 2),
+        "markets": dict(market_stats),
+        "bands": band_stats,
+    }
