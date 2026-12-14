@@ -102,7 +102,7 @@ def evaluate_all_markets(
             edge_h = max(abs(margin + handicap_line), abs_m * 0.5)
             code_h = "HMS1"
         else:
-            handicap_line = math.floor(abs_m * 2.0) / 2.0
+            handicap_line = -math.floor(abs_m * 2.0) / 2.0
             if handicap_line == 0.0:
                 handicap_line = -2.5
             edge_h = max(abs(-margin + handicap_line), abs_m * 0.5)
@@ -143,10 +143,10 @@ def evaluate_all_markets(
         edge_hiy = max(abs(exp_iy_margin + hiy_line), abs_iy_m * 0.5)
         code_hiy = "HIY1"
     else:
-        hiy_line = math.floor(abs_iy_m * 2.0) / 2.0
+        hiy_line = -math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
-        edge_hiy = max(abs(-abs_iy_m + hiy_line), abs_iy_m * 0.5)
+        edge_hiy = max(abs(-exp_iy_margin + hiy_line), abs_iy_m * 0.5)
         code_hiy = "HIY2"
 
     prob_hiy = _normal_cdf(max(edge_hiy, 0.5) / fh_std)
