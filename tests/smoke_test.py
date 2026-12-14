@@ -43,11 +43,11 @@ def test_settlement_skips_missing_h1() -> None:
                 "away_name": "NonExistentAway",
                 "start_time_utc": past_start,
                 "selections": [{"selection_code": "IY1", "line": None, "score": 82, "model_prob": 0.86}],
-                "tracking": {"result": "OPEN", "stake_pct": 2.0},
+                "tracking": {"result": "OPEN"},
             }
         }
     }
-    stats = settle_signals_and_update_stats(state, now_utc, base_stake_pct=0.02)
+    stats = settle_signals_and_update_stats(state, now_utc)
     assert stats["settled"] == 0
     assert state["signals"]["EL_ESPN_999|IY1"]["tracking"]["result"] == "OPEN"
 
