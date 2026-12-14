@@ -67,7 +67,6 @@ def evaluate_all_markets(
 
     candidates: list[ScoredSelection] = []
 
-    # 1) Maç Sonu (MS1 / MS2)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
@@ -85,7 +84,6 @@ def evaluate_all_markets(
         )
     )
 
-    # 2) Handikap (HMS1 / HMS2)
     if external_handicap_line is not None:
         handicap_line = float(external_handicap_line)
         if margin >= 0:
@@ -121,7 +119,6 @@ def evaluate_all_markets(
         )
     )
 
-    # 3) İlk Yarı Sonucu (IY1 / IY2)
     abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
     iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / fh_std)
@@ -137,7 +134,6 @@ def evaluate_all_markets(
         )
     )
 
-    # 4) İlk Yarı Handikap (HIY1 / HIY2)
     if exp_iy_margin >= 0:
         hiy_line = -math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
@@ -148,7 +144,7 @@ def evaluate_all_markets(
         hiy_line = math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
-        edge_hiy = max(abs(-exp_iy_m + hiy_line), abs_iy_m * 0.5)
+        edge_hiy = max(abs(-abs_iy_m + hiy_line), abs_iy_m * 0.5)
         code_hiy = "HIY2"
 
     prob_hiy = _normal_cdf(max(edge_hiy, 0.5) / fh_std)
@@ -164,13 +160,11 @@ def evaluate_all_markets(
         )
     )
 
-    # 5) Alt / Üst (ALT / UST)
     if external_total_line is not None:
         line_tot = float(external_total_line)
         diff_tot = abs(total - line_tot)
         tot_code = "UST" if total >= line_tot else "ALT"
     else:
-        # Harici bahis çizgisi yoksa lig ortalamasına/projeksiyona göre dengeli çizgi ve fark üret
         blended_line = (total * 0.7) + (prior_total * 0.3)
         line_tot = _round_half(blended_line)
         diff_tot = abs(total - line_tot)
