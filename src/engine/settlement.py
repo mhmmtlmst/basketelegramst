@@ -154,16 +154,10 @@ def _compute_tier_summary(records: list[tuple[int, str]]) -> dict[str, Any]:
     }
 
 
-def _compute_signal_bankroll_delta_pct(sig: dict[str, Any], won: bool, base_stake_pct: float) -> float:
-    tracking = sig.get("tracking", {})
-    stake_pct = float(tracking.get("stake_pct") or (base_stake_pct * 100.0))
-    return round(stake_pct if won else -stake_pct, 2)
-
-
 def settle_signals_and_update_stats(
     state: dict[str, Any],
     now_utc: datetime,
-    base_stake_pct: float = 0.02,
+    base_stake_pct: float = 0.0,
 ) -> dict[str, Any]:
     signals: dict[str, Any] = state.get("signals", {})
     open_items = [
@@ -243,11 +237,6 @@ def settle_signals_and_update_stats(
         sig["tracking"]["result"] = "WON" if won_all else "LOST"
         sig["tracking"]["settled_at_utc"] = now_utc.isoformat()
         sig["tracking"]["final_score"] = f"{int(home_pts)}-{int(away_pts)}"
-        sig["tracking"]["bankroll_delta_pct"] = _compute_signal_bankroll_delta_pct(
-            sig,
-            won_all,
-            base_stake_pct,
-        )
 
     latest_by_match: dict[str, dict[str, Any]] = {}
     for sig_key, sig in signals.items():
@@ -267,7 +256,6 @@ def settle_signals_and_update_stats(
 
     match_outcomes: list[tuple[int, str]] = []
     selection_outcomes: list[tuple[int, str]] = []
-    total_bankroll_delta_pct = 0.0
 
     for sig in latest_by_match.values():
         res = str(sig.get("tracking", {}).get("result"))
@@ -281,16 +269,6 @@ def settle_signals_and_update_stats(
                 selection_outcomes.append((sc, "WON" if bool(s["won"]) else "LOST"))
             else:
                 selection_outcomes.append((sc, res))
-
-        tr = sig.get("tracking", {})
-        if "bankroll_delta_pct" in tr and tr["bankroll_delta_pct"] is not None:
-            total_bankroll_delta_pct += float(tr["bankroll_delta_pct"])
-        else:
-            total_bankroll_delta_pct += _compute_signal_bankroll_delta_pct(
-                sig,
-                res == "WON",
-                base_stake_pct,
-            )
 
     overall = _compute_tier_summary(match_outcomes)
     selection_summary = _compute_tier_summary(selection_outcomes)
@@ -306,8 +284,6 @@ def settle_signals_and_update_stats(
         "settled": overall["settled"],
         "win_rate_pct": overall["win_rate_pct"],
         "selection_stats": selection_summary,
-        "stake_pct": round(base_stake_pct * 100.0, 2),
-        "bankroll_delta_pct": round(total_bankroll_delta_pct, 2),
         "by_confidence": by_conf,
     }
     state["stats"] = stats
