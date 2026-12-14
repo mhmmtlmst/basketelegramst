@@ -9,6 +9,28 @@ def _fmt_line(line: float | None) -> str:
     return f" ({val:+.1f})" if val != 0 else " (0.0)"
 
 
+def _format_window_label(window: str) -> str:
+    w = (window or "").strip().upper()
+    if w == "LIVE":
+        return "Canlı Tahmin"
+    return "Maç Öncesi Tahmin"
+
+
+def _format_margin_prediction(margin: float, home_name: str, away_name: str) -> str:
+    if abs(margin) < 0.05:
+        return "Başabaş maç bekleniyor"
+    winner = home_name if margin > 0 else away_name
+    diff = abs(margin)
+    return f"{diff:.1f} sayı farkla {winner} kazanır"
+
+
+def _format_tier_line(label: str, tier_stats: dict[str, Any]) -> str:
+    won = int(tier_stats.get("won") or 0)
+    lost = int(tier_stats.get("lost") or 0)
+    rate = float(tier_stats.get("win_rate_pct") or 0.0)
+    return f"  • <b>{label}:</b> <code>{won}W / {lost}L</code> (<code>%{rate:.1f}</code>)"
+
+
 def format_signal_message(
     match_info: dict[str, Any],
     selections: list[dict[str, Any]],
@@ -19,18 +41,24 @@ def format_signal_message(
     home_name = str(match_info.get("home_name") or "")
     away_name = str(match_info.get("away_name") or "")
     kickoff = str(match_info.get("kickoff_local") or "-")
-    window = str(match_info.get("target_window") or "")
+    window_label = _format_window_label(str(match_info.get("target_window") or ""))
 
     margin = float(match_info.get("expected_margin_home") or 0.0)
     total_pts = float(match_info.get("expected_total_points") or 0.0)
     pace = float(match_info.get("expected_pace") or 0.0)
 
+    margin_text = _format_margin_prediction(margin, home_name, away_name)
+    by_conf = stats.get("by_confidence") if isinstance(stats.get("by_confidence"), dict) else {}
+    s_70 = by_conf.get("70_plus") if isinstance(by_conf.get("70_plus"), dict) else {}
+    s_80 = by_conf.get("80_plus") if isinstance(by_conf.get("80_plus"), dict) else {}
+    s_90 = by_conf.get("90_plus") if isinstance(by_conf.get("90_plus"), dict) else {}
+
     lines: list[str] = [
         f"🏀 <b>[{league}] {home_name} vs {away_name}</b>",
-        f"🕒 Saat: <code>{kickoff}</code>" + (f" | Pencere: <code>{window}</code>" if window else ""),
-        f"📊 Projeksiyon: Fark <code>{margin:+.1f}</code> | Toplam <code>{total_pts:.1f}</code> | Tempo <code>{pace:.1f}</code>",
+        f"🕒 Saat: <code>{kickoff}</code> | <code>{window_label}</code>",
+        f"📊 Projeksiyon: <b>{margin_text}</b> | Beklenen Sayı: <code>{total_pts:.1f}</code> | Tempo: <code>{pace:.1f}</code>",
         "",
-        "🎯 <b>Secimler:</b>",
+        "🎯 <b>Seçimler:</b>",
     ]
 
     for sel in selections:
@@ -40,18 +68,17 @@ def format_signal_message(
         score = int(sel.get("score") or 0)
         edge = float(sel.get("edge") or 0.0)
         lines.append(
-            f"• <b>{code}{line_str}</b> | Skor: <code>{score}</code> | Olasilik: <code>%{prob_pct:.1f}</code> | Fark/Edge: <code>{edge:.2f}</code>"
+            f"• <b>{code}{line_str}</b> | Skor: <code>{score}</code> | Olasılık: <code>%{prob_pct:.1f}</code> | Fark: <code>{edge:.2f}</code>"
         )
 
     lines.extend(
         [
             "",
-            f"📌 Bahis Orani: <code>%{float(stake_pct):.1f}</code>",
-            (
-                f"📈 Gecmis: <code>{stats.get('won', 0)}W / {stats.get('lost', 0)}L</code> "
-                f"(<code>%{float(stats.get('win_rate_pct') or 0.0):.1f}</code> | "
-                f"Kasa Etkisi: <code>{float(stats.get('bankroll_delta_pct') or 0.0):+.2f}%</code>)"
-            ),
+            f"📌 Bahis Oranı: <code>%{float(stake_pct):.1f}</code>",
+            "📈 <b>Geçmiş Performans:</b>",
+            _format_tier_line("70+", s_70),
+            _format_tier_line("80+", s_80),
+            _format_tier_line("90+", s_90),
         ]
     )
 
@@ -77,5 +104,5 @@ def send_signal_message(bot_token: str, chat_id: str, text: str) -> bool:
         data = resp.json()
         return bool(data.get("ok"))
     except Exception as exc:
-        print(f"[TELEGRAM] Gonderim hatasi: {exc}")
+        print(f"[TELEGRAM] Gönderim hatası: {exc}")
         return False
