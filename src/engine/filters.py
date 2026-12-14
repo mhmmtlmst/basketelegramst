@@ -41,7 +41,7 @@ def filter_selections(
     non_80_sorted = sorted(
         non_80_candidates,
         key=lambda x: (
-            1 if x.selection_code in {"HMS2", "HMS1", "HIY2", "HIY1", "MS1", "MS2", "ALT", "UST"} else 0,
+            1 if x.selection_code in {"HMS2", "HMS1", "IY1", "IY2", "HIY2", "HIY1", "MS1", "MS2", "ALT", "UST"} else 0,
             float(x.model_prob),
             float(x.edge),
         ),
