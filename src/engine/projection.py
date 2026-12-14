@@ -45,6 +45,25 @@ def _clamp_missing_impact(raw_val: float) -> float:
     return max(-8.0, min(8.0, float(raw_val))) * 0.25
 
 
+def _four_factors_rtg_adj(team: TeamInput) -> float:
+    has_any = any(abs(float(x)) > 1e-9 for x in (team.efg_pct, team.tov_pct, team.orb_pct, team.ft_rate))
+    if not has_any:
+        return 0.0
+
+    efg_norm = team.efg_pct / 100.0 if team.efg_pct > 1.5 else team.efg_pct
+    tov_norm = team.tov_pct / 100.0 if team.tov_pct > 1.5 else team.tov_pct
+    orb_norm = team.orb_pct / 100.0 if team.orb_pct > 1.5 else team.orb_pct
+    ftr_norm = team.ft_rate / 100.0 if team.ft_rate > 1.5 else team.ft_rate
+
+    adj = (
+        ((efg_norm - 0.52) * 35.0)
+        - ((tov_norm - 0.14) * 25.0)
+        + ((orb_norm - 0.27) * 12.0)
+        + ((ftr_norm - 0.24) * 8.0)
+    )
+    return max(-4.0, min(4.0, adj))
+
+
 def build_projection(
     home: TeamInput,
     away: TeamInput,
@@ -68,8 +87,11 @@ def build_projection(
     home_missing_adj = _clamp_missing_impact(home.missing_impact)
     away_missing_adj = _clamp_missing_impact(away.missing_impact)
 
-    exp_home = (home.ortg * away.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) + hc + home_missing_adj
-    exp_away = (away.ortg * home.drtg / max(base_rtg, 50.0)) * (expected_pace / 100.0) - hc + away_missing_adj
+    home_eff_ortg = max(70.0, float(home.ortg) + _four_factors_rtg_adj(home))
+    away_eff_ortg = max(70.0, float(away.ortg) + _four_factors_rtg_adj(away))
+
+    exp_home = (home_eff_ortg * float(away.drtg) / max(base_rtg, 50.0)) * (expected_pace / 100.0) + hc + home_missing_adj
+    exp_away = (away_eff_ortg * float(home.drtg) / max(base_rtg, 50.0)) * (expected_pace / 100.0) - hc + away_missing_adj
     expected_margin_home = exp_home - exp_away
     expected_total_points = exp_home + exp_away
 
