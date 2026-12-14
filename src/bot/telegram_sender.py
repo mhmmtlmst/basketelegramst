@@ -1,3 +1,5 @@
+import html
+import time
 from typing import Any
 import requests
 
@@ -19,7 +21,7 @@ def _format_window_label(window: str) -> str:
 def _format_margin_prediction(margin: float, home_name: str, away_name: str) -> str:
     if abs(margin) < 0.05:
         return "Başabaş maç bekleniyor"
-    winner = home_name if margin > 0 else away_name
+    winner = html.escape(home_name if margin > 0 else away_name)
     diff = abs(margin)
     return f"{diff:.1f} sayı farkla {winner} kazanır"
 
@@ -37,17 +39,17 @@ def format_signal_message(
     stats: dict[str, Any],
     stake_pct: float = 2.0,
 ) -> str:
-    league = str(match_info.get("league") or "")
-    home_name = str(match_info.get("home_name") or "")
-    away_name = str(match_info.get("away_name") or "")
-    kickoff = str(match_info.get("kickoff_local") or "-")
-    window_label = _format_window_label(str(match_info.get("target_window") or ""))
+    league = html.escape(str(match_info.get("league") or ""))
+    home_name = html.escape(str(match_info.get("home_name") or ""))
+    away_name = html.escape(str(match_info.get("away_name") or ""))
+    kickoff = html.escape(str(match_info.get("kickoff_local") or "-"))
+    window_label = html.escape(_format_window_label(str(match_info.get("target_window") or "")))
 
     margin = float(match_info.get("expected_margin_home") or 0.0)
     total_pts = float(match_info.get("expected_total_points") or 0.0)
     pace = float(match_info.get("expected_pace") or 0.0)
 
-    margin_text = _format_margin_prediction(margin, home_name, away_name)
+    margin_text = _format_margin_prediction(margin, str(match_info.get("home_name") or ""), str(match_info.get("away_name") or ""))
     by_conf = stats.get("by_confidence") if isinstance(stats.get("by_confidence"), dict) else {}
     s_70 = by_conf.get("70_plus") if isinstance(by_conf.get("70_plus"), dict) else {}
     s_80 = by_conf.get("80_plus") if isinstance(by_conf.get("80_plus"), dict) else {}
@@ -62,8 +64,8 @@ def format_signal_message(
     ]
 
     for sel in selections:
-        code = str(sel.get("selection_code") or "")
-        line_str = _fmt_line(sel.get("line"))
+        code = html.escape(str(sel.get("selection_code") or ""))
+        line_str = html.escape(_fmt_line(sel.get("line")))
         prob_pct = float(sel.get("model_prob") or 0.0) * 100.0
         score = int(sel.get("score") or 0)
         edge = float(sel.get("edge") or 0.0)
@@ -97,11 +99,24 @@ def send_signal_message(bot_token: str, chat_id: str, text: str) -> bool:
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
-    try:
-        resp = requests.post(url, json=payload, timeout=15)
-        resp.raise_for_status()
-        data = resp.json()
-        return bool(data.get("ok"))
-    except Exception as exc:
-        print(f"[TELEGRAM] Gönderim hatası: {exc}")
-        return False
+    for attempt in range(3):
+        try:
+            resp = requests.post(url, json=payload, timeout=15)
+            if resp.status_code == 429:
+                retry_after = 3
+                try:
+                    retry_after = int(resp.json().get("parameters", {}).get("retry_after", 3))
+                except Exception:
+                    retry_after = 3
+                time.sleep(max(1, retry_after))
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            if bool(data.get("ok")):
+                return True
+            return False
+        except Exception as exc:
+            print(f"[TELEGRAM] Gönderim hatası (deneme {attempt + 1}/3): {exc}")
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+    return False
