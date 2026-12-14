@@ -1,13 +1,24 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import importlib
 import os
+import sys
 from typing import Any
 
-from src.db import Database
-from src.engine.filters import filter_selections
-from src.engine.markets import evaluate_all_markets
-from src.engine.projection import build_match_projection
-from src.engine.settlement import settle_selection
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+
+def _load_attr(candidates: list[tuple[str, str]]) -> Any:
+    for mod_name, attr_name in candidates:
+        try:
+            mod = importlib.import_module(mod_name)
+            if hasattr(mod, attr_name):
+                return getattr(mod, attr_name)
+        except ModuleNotFoundError:
+            continue
+    raise ModuleNotFoundError(f"Bulunamayan modül/özellik adayları: {candidates}")
 
 
 def _parse_iso_dt(value: Any) -> datetime | None:
@@ -43,13 +54,48 @@ def _format_record(stats: dict[str, int]) -> str:
     return f"{total:3d} sinyal | {wins:3d}W / {losses:2d}L | Basari: %{rate:5.1f}"
 
 
+def _build_db(db_url: str) -> Any:
+    db_cls = _load_attr([
+        ("src.db", "Database"),
+        ("db", "Database"),
+        ("src.database", "Database"),
+        ("database", "Database"),
+    ])
+    if db_url:
+        try:
+            return db_cls(db_url)
+        except TypeError:
+            return db_cls()
+    try:
+        return db_cls()
+    except TypeError:
+        return db_cls("")
+
+
 def run_backtest(days_back: int = 90) -> dict[str, Any]:
     db_url = os.getenv("DATABASE_URL", "")
     min_score = int(os.getenv("MIN_SCORE", "70"))
     min_prob = float(os.getenv("MIN_PROB", "0.55"))
     max_signals_per_match = int(os.getenv("MAX_SIGNALS_PER_MATCH", "2"))
 
-    db = Database(db_url) if db_url else Database()
+    filter_selections = _load_attr([
+        ("src.engine.filters", "filter_selections"),
+        ("filters", "filter_selections"),
+    ])
+    evaluate_all_markets = _load_attr([
+        ("src.engine.markets", "evaluate_all_markets"),
+        ("markets", "evaluate_all_markets"),
+    ])
+    build_match_projection = _load_attr([
+        ("src.engine.projection", "build_match_projection"),
+        ("projection", "build_match_projection"),
+    ])
+    settle_selection = _load_attr([
+        ("src.engine.settlement", "settle_selection"),
+        ("settlement", "settle_selection"),
+    ])
+
+    db = _build_db(db_url)
 
     now_utc = datetime.now(timezone.utc)
     cutoff_dt = now_utc - timedelta(days=max(1, int(days_back)))
