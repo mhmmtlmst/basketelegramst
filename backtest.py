@@ -9,16 +9,21 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+from src.engine.markets import ScoredSelection, evaluate_all_markets
+from src.engine.projection import MatchProjection
 
-def _load_attr(candidates: list[tuple[str, str]]) -> Any:
-    for mod_name, attr_name in candidates:
+
+def _find_callable(module_names: list[str], attr_names: list[str]) -> Any:
+    for mod_name in module_names:
         try:
             mod = importlib.import_module(mod_name)
-            if hasattr(mod, attr_name):
-                return getattr(mod, attr_name)
         except ModuleNotFoundError:
             continue
-    raise ModuleNotFoundError(f"Bulunamayan modül/özellik adayları: {candidates}")
+        for attr in attr_names:
+            fn = getattr(mod, attr, None)
+            if callable(fn):
+                return fn
+    return None
 
 
 def _parse_iso_dt(value: Any) -> datetime | None:
@@ -54,56 +59,73 @@ def _format_record(stats: dict[str, int]) -> str:
     return f"{total:3d} sinyal | {wins:3d}W / {losses:2d}L | Basari: %{rate:5.1f}"
 
 
-def _build_db(db_url: str) -> Any:
-    db_cls = _load_attr([
-        ("src.db", "Database"),
-        ("db", "Database"),
-        ("src.database", "Database"),
-        ("database", "Database"),
-    ])
-    if db_url:
-        try:
-            return db_cls(db_url)
-        except TypeError:
-            return db_cls()
+def _fallback_settle(match: dict[str, Any], sel: ScoredSelection) -> str | None:
     try:
-        return db_cls()
-    except TypeError:
-        return db_cls("")
+        home_score = float(match["home_score"])
+        away_score = float(match["away_score"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    code = sel.selection_code
+    line = sel.line
+
+    if code == "MS1":
+        return "W" if home_score > away_score else "L"
+    if code == "MS2":
+        return "W" if away_score > home_score else "L"
+    if code == "HMS1" and line is not None:
+        diff = (home_score + float(line)) - away_score
+        if diff == 0:
+            return None
+        return "W" if diff > 0 else "L"
+    if code == "HMS2" and line is not None:
+        diff = (away_score + float(line)) - home_score
+        if diff == 0:
+            return None
+        return "W" if diff > 0 else "L"
+    if code == "UST" and line is not None:
+        tot = home_score + away_score
+        if tot == float(line):
+            return None
+        return "W" if tot > float(line) else "L"
+    if code == "ALT" and line is not None:
+        tot = home_score + away_score
+        if tot == float(line):
+            return None
+        return "W" if tot < float(line) else "L"
+    return None
 
 
 def run_backtest(days_back: int = 90) -> dict[str, Any]:
-    db_url = os.getenv("DATABASE_URL", "")
-    min_score = int(os.getenv("MIN_SCORE", "70"))
-    min_prob = float(os.getenv("MIN_PROB", "0.55"))
-    max_signals_per_match = int(os.getenv("MAX_SIGNALS_PER_MATCH", "2"))
+    get_matches_fn = _find_callable(
+        ["src.db", "db", "src.storage", "storage"],
+        ["get_all_matches", "get_matches", "fetch_matches", "load_matches"],
+    )
+    proj_fn = _find_callable(
+        ["src.engine.projection", "projection"],
+        ["build_match_projection", "project_match", "create_projection"],
+    )
+    filter_fn = _find_callable(
+        ["src.engine.filters", "filters"],
+        ["filter_selections", "select_signals"],
+    )
+    settle_fn = _find_callable(
+        ["src.engine.settlement", "settlement"],
+        ["settle_selection", "evaluate_selection"],
+    )
 
-    filter_selections = _load_attr([
-        ("src.engine.filters", "filter_selections"),
-        ("filters", "filter_selections"),
-    ])
-    evaluate_all_markets = _load_attr([
-        ("src.engine.markets", "evaluate_all_markets"),
-        ("markets", "evaluate_all_markets"),
-    ])
-    build_match_projection = _load_attr([
-        ("src.engine.projection", "build_match_projection"),
-        ("projection", "build_match_projection"),
-    ])
-    settle_selection = _load_attr([
-        ("src.engine.settlement", "settle_selection"),
-        ("settlement", "settle_selection"),
-    ])
+    if get_matches_fn is None or proj_fn is None:
+        raise RuntimeError("Maç okuma veya projeksiyon fonksiyonu bulunamadı.")
 
-    db = _build_db(db_url)
+    raw_matches = get_matches_fn()
+    all_matches = list(raw_matches) if raw_matches is not None else []
 
     now_utc = datetime.now(timezone.utc)
     cutoff_dt = now_utc - timedelta(days=max(1, int(days_back)))
 
-    all_matches = db.get_all_matches()
     finished_matches: list[dict[str, Any]] = []
     for m in all_matches:
-        if not _match_has_scores(m):
+        if not isinstance(m, dict) or not _match_has_scores(m):
             continue
         commence = _parse_iso_dt(m.get("commence_time"))
         if commence is not None and commence >= cutoff_dt:
@@ -126,6 +148,10 @@ def run_backtest(days_back: int = 90) -> dict[str, Any]:
         "70+": {"W": 0, "L": 0},
     }
 
+    min_score = int(os.getenv("MIN_SCORE", "70"))
+    min_prob = float(os.getenv("MIN_PROB", "0.55"))
+    max_signals_per_match = int(os.getenv("MAX_SIGNALS_PER_MATCH", "2"))
+
     signaled_matches = 0
 
     for match in finished_matches:
@@ -133,17 +159,14 @@ def run_backtest(days_back: int = 90) -> dict[str, Any]:
         is_nba = league == "NBA"
         league_key = "NBA" if is_nba else "EUROLEAGUE"
 
-        commence = _parse_iso_dt(match.get("commence_time"))
-        history = db.get_team_history_before(
-            home_team=str(match.get("home_team") or ""),
-            away_team=str(match.get("away_team") or ""),
-            league=league,
-            before_dt=commence or now_utc,
-        )
+        try:
+            proj = proj_fn(match, is_nba=is_nba)
+        except TypeError:
+            proj = proj_fn(match)
 
-        proj = build_match_projection(match=match, history=history, is_nba=is_nba)
-        if getattr(proj, "expected_first_half_margin_home", 0.0) == 0.0 and float(proj.expected_margin_home) != 0.0:
-            proj.expected_first_half_margin_home = round(float(proj.expected_margin_home) * 0.5, 2)
+        if isinstance(proj, MatchProjection):
+            if getattr(proj, "expected_first_half_margin_home", 0.0) == 0.0 and float(proj.expected_margin_home) != 0.0:
+                proj.expected_first_half_margin_home = round(float(proj.expected_margin_home) * 0.5, 2)
 
         raw_selections = evaluate_all_markets(
             proj=proj,
@@ -152,12 +175,15 @@ def run_backtest(days_back: int = 90) -> dict[str, Any]:
             external_total_line=match.get("total_line"),
         )
 
-        selected = filter_selections(
-            selections=raw_selections,
-            min_score=min_score,
-            min_prob=min_prob,
-            max_signals_per_match=max_signals_per_match,
-        )
+        if callable(filter_fn):
+            selected = filter_fn(
+                selections=raw_selections,
+                min_score=min_score,
+                min_prob=min_prob,
+                max_signals_per_match=max_signals_per_match,
+            )
+        else:
+            selected = [s for s in raw_selections if int(s.score) >= min_score and float(s.model_prob) >= min_prob][:max_signals_per_match]
 
         if not selected:
             continue
@@ -165,7 +191,7 @@ def run_backtest(days_back: int = 90) -> dict[str, Any]:
         signaled_matches += 1
 
         for sel in selected:
-            outcome = settle_selection(match=match, selection=sel)
+            outcome = settle_fn(match, sel) if callable(settle_fn) else _fallback_settle(match, sel)
             if outcome not in {"W", "L"}:
                 continue
 
