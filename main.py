@@ -78,7 +78,17 @@ def _team_to_input(
     )
 
 
-def _should_send_signal(existing: dict, sel_dicts: list[dict]) -> bool:
+def _match_already_settled(state: dict, match_id: str) -> bool:
+    for sig_key, sig in state.get("signals", {}).items():
+        m_key = str(sig.get("match_id") or sig_key.split("|", 1)[0])
+        if m_key == match_id and sig.get("tracking", {}).get("result") in ("WON", "LOST"):
+            return True
+    return False
+
+
+def _should_send_signal(existing: dict, sel_dicts: list[dict], state: dict, match_id: str) -> bool:
+    if _match_already_settled(state, match_id):
+        return False
     if not existing:
         return True
     existing_tracking = existing.get("tracking", {})
@@ -101,21 +111,11 @@ def run() -> None:
     now_utc = datetime.now(timezone.utc)
     state = load_state("data/signals_state.json")
 
-    bankroll_cfg = cfg.get("bankroll", {})
-    base_stake_pct = float(bankroll_cfg.get("base_stake_pct", 0.02))
-    stake_pct_display = round(base_stake_pct * 100.0, 2)
-
-    stats = settle_signals_and_update_stats(
-        state,
-        now_utc,
-        base_stake_pct=base_stake_pct,
-    )
-    bankroll_delta_pct = float(stats.get("bankroll_delta_pct", 0.0))
+    stats = settle_signals_and_update_stats(state, now_utc)
     print(
         f"[STATS] Sonuclanmis: {stats['settled']} | "
         f"Kazanc: {stats['won']} | Kayip: {stats['lost']} | "
-        f"Basari: %{stats['win_rate_pct']:.1f} | "
-        f"Kasa Etkisi: %{bankroll_delta_pct:+.2f}"
+        f"Basari: %{stats['win_rate_pct']:.1f}"
     )
 
     history_by_league, last_dt_by_league = build_league_histories(
@@ -157,7 +157,7 @@ def run() -> None:
         sig_key = f"{match.match_id}|{'_'.join(s.selection_code for s in picked)}"
         sel_dicts = [s.__dict__ for s in picked]
         existing = state["signals"].get(sig_key, {})
-        should_send = _should_send_signal(existing, sel_dicts)
+        should_send = _should_send_signal(existing, sel_dicts, state, match.match_id)
 
         if should_send:
             match_info = {
@@ -170,12 +170,7 @@ def run() -> None:
                 "expected_total_points": proj.expected_total_points,
                 "expected_pace": proj.expected_pace,
             }
-            msg_text = format_signal_message(
-                match_info,
-                sel_dicts,
-                stats,
-                stake_pct=stake_pct_display,
-            )
+            msg_text = format_signal_message(match_info, sel_dicts, stats)
             if bot_token and chat_id:
                 send_signal_message(bot_token, chat_id, msg_text)
                 sent_count += 1
@@ -185,11 +180,10 @@ def run() -> None:
         if preserved_result not in ("WON", "LOST"):
             preserved_result = "OPEN"
 
-        tracking_data = {
+        tracking_data: dict[str, object] = {
             "result": preserved_result,
-            "stake_pct": stake_pct_display,
         }
-        for extra_key in ("settled_at_utc", "final_score", "bankroll_delta_pct"):
+        for extra_key in ("settled_at_utc", "final_score"):
             if extra_key in existing_tracking:
                 tracking_data[extra_key] = existing_tracking[extra_key]
 
