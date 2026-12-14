@@ -72,21 +72,37 @@ def _build_team_input_from_history(
     )
 
 
+def _summarize_records(records: list[tuple[int, bool]]) -> tuple[int, int, float]:
+    won = sum(1 for _, w in records if w)
+    lost = sum(1 for _, w in records if not w)
+    total_cnt = won + lost
+    rate = round((won / total_cnt) * 100.0, 1) if total_cnt > 0 else 0.0
+    return won, lost, rate
+
+
+def _print_scope_block(title: str, records: list[tuple[int, bool]]) -> None:
+    won, lost, rate = _summarize_records(records)
+    print(f"--- {title} ---")
+    print(f"Toplam Sinyal        : {len(records)}")
+    print(f"Kazanan / Kayip      : {won}W / {lost}L")
+    print(f"Basari Orani         : %{rate:.1f}")
+
+
 def run_backtest(
     leagues: tuple[str, ...] = ("NBA", "EUROLEAGUE"),
     days_back: int = 90,
     config_path: str = "config/settings.yml",
 ) -> dict[str, Any]:
     cfg = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
-    bankroll_cfg = cfg.get("bankroll", {})
-    base_stake_pct = float(bankroll_cfg.get("base_stake_pct", 0.02)) * 100.0
     now_utc = datetime.now(timezone.utc)
 
-    match_settled = 0
-    match_won = 0
-    sel_settled = 0
-    sel_won = 0
-    bankroll_delta_pct = 0.0
+    all_records: list[tuple[int, bool]] = []
+    by_league_records: dict[str, list[tuple[int, bool]]] = {lg: [] for lg in leagues}
+    by_market_records: dict[str, list[tuple[int, bool]]] = defaultdict(list)
+
+    league_game_counts: dict[str, int] = {}
+    signaled_matches = 0
+    total_evaluated_matches = 0
 
     for lg in leagues:
         prior_cfg = LEAGUE_PRIOR_CONFIG.get(lg)
@@ -103,6 +119,7 @@ def run_backtest(
         team_hist: dict[str, list[dict[str, float | None]]] = defaultdict(list)
         last_dt_map: dict[str, datetime] = {}
         warmup_cutoff = now_utc - timedelta(days=days_back)
+        eval_count_lg = 0
 
         for g in games:
             home_name = str(g["home_name"])
@@ -114,6 +131,9 @@ def run_backtest(
             game_dt: datetime = g["start_dt"]
 
             if game_dt >= warmup_cutoff:
+                eval_count_lg += 1
+                total_evaluated_matches += 1
+
                 home_in = _build_team_input_from_history(
                     home_name, "home", lg, game_dt, team_hist, last_dt_map
                 )
@@ -130,23 +150,17 @@ def run_backtest(
                 )
 
                 if picked:
-                    verdicts: list[bool] = []
+                    match_had_valid = False
                     for item in picked:
                         w = _eval_single_selection(item, home_pts, away_pts)
                         if w is not None:
-                            sel_settled += 1
-                            if w:
-                                sel_won += 1
-                            verdicts.append(w)
-
-                    if verdicts:
-                        all_ok = all(verdicts)
-                        match_settled += 1
-                        if all_ok:
-                            match_won += 1
-                            bankroll_delta_pct += base_stake_pct
-                        else:
-                            bankroll_delta_pct -= base_stake_pct
+                            match_had_valid = True
+                            rec = (int(item.score), bool(w))
+                            all_records.append(rec)
+                            by_league_records[lg].append(rec)
+                            by_market_records[str(item.selection_code)].append(rec)
+                    if match_had_valid:
+                        signaled_matches += 1
 
             hm = build_backtest_aligned_team_metrics(home_name, lg, game_dt, team_hist, last_dt_map)
             am = build_backtest_aligned_team_metrics(away_name, lg, game_dt, team_hist, last_dt_map)
@@ -185,21 +199,47 @@ def run_backtest(
             last_dt_map[norm_team(home_name)] = game_dt
             last_dt_map[norm_team(away_name)] = game_dt
 
-    summary = {
-        "match_settled": match_settled,
-        "match_won": match_won,
-        "match_win_rate_pct": round((match_won / match_settled) * 100.0, 1) if match_settled else 0.0,
-        "selection_settled": sel_settled,
-        "selection_won": sel_won,
-        "selection_win_rate_pct": round((sel_won / sel_settled) * 100.0, 1) if sel_settled else 0.0,
-        "bankroll_delta_pct": round(bankroll_delta_pct, 2),
+        league_game_counts[lg] = eval_count_lg
+
+    nba_cnt = league_game_counts.get("NBA", 0)
+    el_cnt = league_game_counts.get("EUROLEAGUE", 0)
+    print(f"[BACKTEST] Son {days_back} gunde tamamlanmis {nba_cnt} NBA + {el_cnt} EUROLEAGUE maci bulundu")
+    print(f"(Sinyalli mac: {signaled_matches}/{total_evaluated_matches}).")
+    print("========================================")
+
+    _print_scope_block("GENEL (NBA + EUROLEAGUE)", all_records)
+    if "NBA" in by_league_records:
+        _print_scope_block("NBA", by_league_records["NBA"])
+    if "EUROLEAGUE" in by_league_records:
+        _print_scope_block("EUROLEAGUE", by_league_records["EUROLEAGUE"])
+
+    print("--- Pazar Bazli Performans ---")
+    for code in sorted(by_market_records.keys()):
+        m_recs = by_market_records[code]
+        m_won, m_lost, m_rate = _summarize_records(m_recs)
+        print(
+            f"  {code:<6}: {len(m_recs):>3} sinyal | {m_won:>3}W / {m_lost:>3}L | "
+            f"Basari: %{m_rate:>5.1f}"
+        )
+
+    print("--- Guven Derecesine Gore Kirilim ---")
+    for min_th, label in ((90, "90+ Guven"), (80, "80+ Guven"), (70, "70+ Guven")):
+        tier_recs = [r for r in all_records if r[0] >= min_th]
+        t_won, t_lost, t_rate = _summarize_records(tier_recs)
+        print(
+            f"  {label:<11}: {len(tier_recs):>3} sinyal | {t_won:>3}W / {t_lost:>3}L | "
+            f"Basari: %{t_rate:>5.1f}"
+        )
+    print("========================================")
+
+    won_all, lost_all, rate_all = _summarize_records(all_records)
+
+    return {
+        "total_signals": len(all_records),
+        "won": won_all,
+        "lost": lost_all,
+        "win_rate_pct": rate_all,
     }
-    print(
-        f"[BACKTEST] Mac: {match_won}/{match_settled} (%{summary['match_win_rate_pct']:.1f}) | "
-        f"Secim: {sel_won}/{sel_settled} (%{summary['selection_win_rate_pct']:.1f}) | "
-        f"Kasa: %{summary['bankroll_delta_pct']:+.2f}"
-    )
-    return summary
 
 
 if __name__ == "__main__":
