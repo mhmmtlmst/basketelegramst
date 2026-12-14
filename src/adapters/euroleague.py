@@ -77,6 +77,7 @@ def _fetch_el_official_upcoming(
     now_utc: datetime,
     local_tz: ZoneInfo,
     seen_ids: set[str],
+    min_kickoff: datetime,
 ) -> list[ScheduledMatch]:
     results: list[ScheduledMatch] = []
     season_year = now_utc.year if now_utc.month >= 8 else now_utc.year - 1
@@ -112,7 +113,7 @@ def _fetch_el_official_upcoming(
     for item in raw_items:
         played = item.get("played")
         status_str = str(item.get("status") or "").lower()
-        if played is True or status_str in {"result", "finished", "final", "completed"}:
+        if played is True or status_str in {"result", "finished", "final", "completed", "live", "inprogress", "in_progress"}:
             continue
 
         game_code = str(
@@ -134,12 +135,11 @@ def _fetch_el_official_upcoming(
             continue
 
         start_dt = _parse_el_start_dt(item)
-        if start_dt is None or not (now_utc - timedelta(hours=1) <= start_dt <= upper_bound):
+        if start_dt is None or not (min_kickoff < start_dt <= upper_bound):
             continue
 
         seen_ids.add(match_id)
         kickoff_local = start_dt.astimezone(local_tz).strftime("%d.%m.%Y %H:%M")
-        target_window = "LIVE" if status_str in {"live", "inprogress", "in_progress"} else "PRE_GAME"
 
         results.append(
             ScheduledMatch(
@@ -149,7 +149,7 @@ def _fetch_el_official_upcoming(
                 away_team=MatchTeam(name=away_name, side="away", pace=71.5, ortg=80.5, drtg=80.5),
                 start_time_utc=start_dt.isoformat(),
                 kickoff_local=kickoff_local,
-                target_window=target_window,
+                target_window="PRE_GAME",
                 regulation_minutes=40,
             )
         )
@@ -161,8 +161,9 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
     local_tz = ZoneInfo(tz_name)
     matches: list[ScheduledMatch] = []
     seen_ids: set[str] = set()
+    min_kickoff = now_utc + timedelta(minutes=10)
 
-    for day_offset in (0, 1):
+    for day_offset in (-1, 0, 1, 2):
         d_str = (now_utc + timedelta(days=day_offset)).strftime("%Y%m%d")
         day_events: list[dict[str, Any]] = []
 
@@ -191,11 +192,11 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
             status_type = comp.get("status", {}).get("type", {})
             state_name = str(status_type.get("state") or "").lower()
             completed = bool(status_type.get("completed"))
-            if completed or state_name == "post":
+            if completed or state_name != "pre":
                 continue
 
             start_dt = _parse_iso_utc(ev.get("date"), now_utc)
-            if start_dt < now_utc - timedelta(hours=1):
+            if start_dt <= min_kickoff:
                 continue
 
             competitors = comp.get("competitors", [])
@@ -211,7 +212,6 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
 
             seen_ids.add(match_id)
             kickoff_local = start_dt.astimezone(local_tz).strftime("%d.%m.%Y %H:%M")
-            target_window = "LIVE" if state_name == "in" else "PRE_GAME"
 
             matches.append(
                 ScheduledMatch(
@@ -221,13 +221,13 @@ def fetch_euroleague_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul"
                     away_team=MatchTeam(name=away_name, side="away", pace=71.5, ortg=80.5, drtg=80.5),
                     start_time_utc=start_dt.isoformat(),
                     kickoff_local=kickoff_local,
-                    target_window=target_window,
+                    target_window="PRE_GAME",
                     regulation_minutes=40,
                 )
             )
 
     if not matches:
-        matches.extend(_fetch_el_official_upcoming(now_utc, local_tz, seen_ids))
+        matches.extend(_fetch_el_official_upcoming(now_utc, local_tz, seen_ids, min_kickoff))
 
     matches.sort(key=lambda m: m.start_time_utc)
     return matches
