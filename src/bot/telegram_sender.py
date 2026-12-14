@@ -74,7 +74,6 @@ def format_signal_message(
     lines.extend(
         [
             "",
-            f"📌 Bahis Oranı: <code>%{float(stake_pct):.1f}</code>",
             "📈 <b>Geçmiş Performans:</b>",
             _format_tier_line("70+", s_70),
             _format_tier_line("80+", s_80),
