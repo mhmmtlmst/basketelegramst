@@ -58,8 +58,9 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
     local_tz = ZoneInfo(tz_name)
     matches: list[ScheduledMatch] = []
     seen_ids: set[str] = set()
+    min_kickoff = now_utc + timedelta(minutes=10)
 
-    for day_offset in (0, 1):
+    for day_offset in (-1, 0, 1, 2):
         d_str = (now_utc + timedelta(days=day_offset)).strftime("%Y%m%d")
         url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={d_str}"
         try:
@@ -83,11 +84,11 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
             status_type = comp.get("status", {}).get("type", {})
             state_name = str(status_type.get("state") or "").lower()
             completed = bool(status_type.get("completed"))
-            if completed or state_name == "post":
+            if completed or state_name != "pre":
                 continue
 
             start_dt = _parse_iso_utc(ev.get("date"), now_utc)
-            if start_dt < now_utc - timedelta(hours=1):
+            if start_dt <= min_kickoff:
                 continue
 
             competitors = comp.get("competitors", [])
@@ -103,7 +104,6 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
 
             seen_ids.add(match_id)
             kickoff_local = start_dt.astimezone(local_tz).strftime("%d.%m.%Y %H:%M")
-            target_window = "LIVE" if state_name == "in" else "PRE_GAME"
 
             matches.append(
                 ScheduledMatch(
@@ -113,7 +113,7 @@ def fetch_nba_matches(now_utc: datetime, tz_name: str = "Europe/Istanbul") -> li
                     away_team=MatchTeam(name=away_name, side="away"),
                     start_time_utc=start_dt.isoformat(),
                     kickoff_local=kickoff_local,
-                    target_window=target_window,
+                    target_window="PRE_GAME",
                     regulation_minutes=48,
                 )
             )
