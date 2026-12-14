@@ -1,8 +1,8 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import os
 from typing import Any
 
-from src.config import get_settings
 from src.db import Database
 from src.engine.filters import filter_selections
 from src.engine.markets import evaluate_all_markets
@@ -44,8 +44,12 @@ def _format_record(stats: dict[str, int]) -> str:
 
 
 def run_backtest(days_back: int = 90) -> dict[str, Any]:
-    settings = get_settings()
-    db = Database(settings.database_url)
+    db_url = os.getenv("DATABASE_URL", "")
+    min_score = int(os.getenv("MIN_SCORE", "70"))
+    min_prob = float(os.getenv("MIN_PROB", "0.55"))
+    max_signals_per_match = int(os.getenv("MAX_SIGNALS_PER_MATCH", "2"))
+
+    db = Database(db_url) if db_url else Database()
 
     now_utc = datetime.now(timezone.utc)
     cutoff_dt = now_utc - timedelta(days=max(1, int(days_back)))
@@ -104,9 +108,9 @@ def run_backtest(days_back: int = 90) -> dict[str, Any]:
 
         selected = filter_selections(
             selections=raw_selections,
-            min_score=settings.min_score,
-            min_prob=settings.min_prob,
-            max_signals_per_match=settings.max_signals_per_match,
+            min_score=min_score,
+            min_prob=min_prob,
+            max_signals_per_match=max_signals_per_match,
         )
 
         if not selected:
