@@ -17,6 +17,10 @@ def _normal_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def _round_half(val: float) -> float:
+    return round(float(val) * 2.0) / 2.0
+
+
 def qualifies_80_plus(sel: ScoredSelection) -> bool:
     code = sel.selection_code
     edge = float(sel.edge)
@@ -29,16 +33,18 @@ def qualifies_80_plus(sel: ScoredSelection) -> bool:
         return True
     if code == "HMS2":
         return edge >= 6.5 and prob >= 0.79
+    if code == "HMS1":
+        return edge >= 7.0 and prob >= 0.80
     if code == "MS2":
         return edge >= 8.5 and prob >= 0.81
     if code == "MS1":
-        return edge >= 13.0 and prob >= 0.86
-    if code == "HIY2":
-        return edge >= 6.0 and prob >= 0.83
-    if code in {"IY1", "IY2", "HMS1", "HIY1"}:
-        return edge >= 7.5 and prob >= 0.86
+        return edge >= 12.0 and prob >= 0.84
+    if code in {"HIY1", "HIY2"}:
+        return edge >= 5.5 and prob >= 0.80
+    if code in {"IY1", "IY2"}:
+        return edge >= 6.0 and prob >= 0.80
     if code in {"ALT", "UST"}:
-        return edge >= 8.0 and prob >= 0.81
+        return edge >= 6.0 and prob >= 0.79
     return False
 
 
@@ -51,6 +57,7 @@ def evaluate_all_markets(
     m_std = 11.5 if is_nba else 9.8
     t_std = 12.0 if is_nba else 10.5
     fh_std = m_std * 0.68
+    prior_total = 224.0 if is_nba else 161.0
 
     margin = float(proj.expected_margin_home)
     total = float(proj.expected_total_points)
@@ -60,6 +67,7 @@ def evaluate_all_markets(
 
     candidates: list[ScoredSelection] = []
 
+    # 1) Maç Sonu (MS1 / MS2)
     abs_m = abs(margin)
     side_sign = 1.0 if margin >= 0 else -1.0
     ms_code = "MS1" if margin >= 0 else "MS2"
@@ -77,6 +85,7 @@ def evaluate_all_markets(
         )
     )
 
+    # 2) Handikap (HMS1 / HMS2)
     if external_handicap_line is not None:
         handicap_line = float(external_handicap_line)
         if margin >= 0:
@@ -90,13 +99,13 @@ def evaluate_all_markets(
             handicap_line = -math.floor(abs_m * 2.0) / 2.0
             if handicap_line == 0.0:
                 handicap_line = -2.5
-            edge_h = abs(margin + handicap_line)
+            edge_h = max(abs(margin + handicap_line), abs_m * 0.5)
             code_h = "HMS1"
         else:
             handicap_line = math.floor(abs_m * 2.0) / 2.0
             if handicap_line == 0.0:
                 handicap_line = -2.5
-            edge_h = abs(-margin + handicap_line)
+            edge_h = max(abs(-margin + handicap_line), abs_m * 0.5)
             code_h = "HMS2"
 
     prob_h = _normal_cdf(max(edge_h, 0.5) / m_std)
@@ -112,6 +121,7 @@ def evaluate_all_markets(
         )
     )
 
+    # 3) İlk Yarı Sonucu (IY1 / IY2)
     abs_iy_m = abs(exp_iy_margin)
     iy_code = "IY1" if exp_iy_margin >= 0 else "IY2"
     iy_prob = _normal_cdf(max(abs_iy_m, 0.5) / fh_std)
@@ -127,17 +137,18 @@ def evaluate_all_markets(
         )
     )
 
+    # 4) İlk Yarı Handikap (HIY1 / HIY2)
     if exp_iy_margin >= 0:
         hiy_line = -math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
-        edge_hiy = abs(exp_iy_margin + hiy_line)
+        edge_hiy = max(abs(exp_iy_margin + hiy_line), abs_iy_m * 0.5)
         code_hiy = "HIY1"
     else:
         hiy_line = math.floor(abs_iy_m * 2.0) / 2.0
         if hiy_line == 0.0:
             hiy_line = -1.5
-        edge_hiy = abs(-exp_iy_margin + hiy_line)
+        edge_hiy = max(abs(-exp_iy_m + hiy_line), abs_iy_m * 0.5)
         code_hiy = "HIY2"
 
     prob_hiy = _normal_cdf(max(edge_hiy, 0.5) / fh_std)
@@ -153,12 +164,15 @@ def evaluate_all_markets(
         )
     )
 
+    # 5) Alt / Üst (ALT / UST)
     if external_total_line is not None:
         line_tot = float(external_total_line)
         diff_tot = abs(total - line_tot)
         tot_code = "UST" if total >= line_tot else "ALT"
     else:
-        line_tot = round(total * 2.0) / 2.0
+        # Harici bahis çizgisi yoksa lig ortalamasına/projeksiyona göre dengeli çizgi ve fark üret
+        blended_line = (total * 0.7) + (prior_total * 0.3)
+        line_tot = _round_half(blended_line)
         diff_tot = abs(total - line_tot)
         tot_code = "UST" if total >= line_tot else "ALT"
 
