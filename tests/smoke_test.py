@@ -7,7 +7,7 @@ from src.engine.settlement import settle_signals_and_update_stats
 
 
 def test_filter_80_plus_and_fallback() -> None:
-    s1 = ScoredSelection("HMS", "HMS2", 4.5, 0.84, 86, edge=7.2)
+    s1 = ScoredSelection("HMS", "HMS2", -4.5, 0.84, 86, edge=7.2)
     s2 = ScoredSelection("ALT_UST", "UST", 162.5, 0.85, 88, edge=8.5)
     s3 = ScoredSelection("MS", "MS1", None, 0.76, 77, edge=4.0)
 
@@ -15,7 +15,7 @@ def test_filter_80_plus_and_fallback() -> None:
     assert [x.selection_code for x in picked_multi] == ["UST", "HMS2"]
 
     low_1 = ScoredSelection("MS", "MS1", None, 0.79, 78, edge=5.0)
-    low_2 = ScoredSelection("HMS", "HMS2", 3.5, 0.81, 79, edge=6.0)
+    low_2 = ScoredSelection("HMS", "HMS2", -3.5, 0.81, 79, edge=6.0)
     picked_single = filter_selections([low_1, low_2], min_score=80, min_prob=0.78, max_signals_per_match=2)
     assert len(picked_single) == 1
     assert picked_single[0].selection_code == "HMS2"
@@ -29,6 +29,19 @@ def test_projection_and_markets() -> None:
     scored = evaluate_all_markets(proj, is_nba=False)
     assert len(scored) >= 5
     assert 0.0 <= proj.home_win_prob <= 1.0
+
+    away_fav_proj = MatchProjection(
+        expected_pace=99.0,
+        expected_total_points=225.0,
+        expected_first_half_total=109.0,
+        expected_margin_home=-8.0,
+        expected_first_half_margin_home=-4.0,
+        home_win_prob=0.24,
+        home_first_half_win_prob=0.30,
+    )
+    away_scored = evaluate_all_markets(away_fav_proj, is_nba=True)
+    hms2_sel = next((s for s in away_scored if s.selection_code == "HMS2"), None)
+    assert hms2_sel is not None and hms2_sel.line is not None and hms2_sel.line < 0
 
 
 def test_settlement_skips_missing_h1() -> None:
