@@ -46,7 +46,7 @@ def qualifies_80_plus(sel: ScoredSelection) -> bool:
     if code == "ALT":
         return edge >= 6.0 and prob >= 0.78
     if code == "UST":
-        return edge >= 13.0 and prob >= 0.87
+        return edge >= 9.0 and prob >= 0.82
     return False
 
 
