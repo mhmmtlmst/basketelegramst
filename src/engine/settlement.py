@@ -8,7 +8,7 @@ HEADERS = {
     "Accept": "application/json",
 }
 
-FIRST_HALF_CODES = {"IY1", "IY2", "HIY1", "HIY2", "IY_MS_1_1", "IY_MS_2_2"}
+FIRST_HALF_CODES = {"IY1", "IY2", "HIY1", "HIY2"}
 
 
 def _norm(name: str) -> str:
@@ -112,13 +112,17 @@ def _selection_won(sel: dict[str, Any], score_data: dict[str, float | None]) -> 
     if code == "MS2":
         return margin < 0
     if code == "HMS1" and line is not None:
-        return (margin + float(line)) > 0
+        diff = margin + float(line)
+        return None if diff == 0 else diff > 0
     if code == "HMS2" and line is not None:
-        return (-margin + float(line)) > 0
+        diff = -margin + float(line)
+        return None if diff == 0 else diff > 0
     if code == "UST" and line is not None:
-        return total > float(line)
+        diff = total - float(line)
+        return None if diff == 0 else diff > 0
     if code == "ALT" and line is not None:
-        return total < float(line)
+        diff = float(line) - total
+        return None if diff == 0 else diff > 0
 
     home_h1 = score_data.get("home_h1")
     away_h1 = score_data.get("away_h1")
@@ -131,13 +135,11 @@ def _selection_won(sel: dict[str, Any], score_data: dict[str, float | None]) -> 
     if code == "IY2":
         return h1_margin < 0
     if code == "HIY1" and line is not None:
-        return (h1_margin + float(line)) > 0
+        diff = h1_margin + float(line)
+        return None if diff == 0 else diff > 0
     if code == "HIY2" and line is not None:
-        return (-h1_margin + float(line)) > 0
-    if code == "IY_MS_1_1":
-        return h1_margin > 0 and margin > 0
-    if code == "IY_MS_2_2":
-        return h1_margin < 0 and margin < 0
+        diff = -h1_margin + float(line)
+        return None if diff == 0 else diff > 0
     return None
 
 
@@ -230,7 +232,7 @@ def settle_signals_and_update_stats(
             if w is not None:
                 verdicts.append(bool(w))
 
-        if len(verdicts) != len(sels) or not verdicts:
+        if not verdicts:
             continue
 
         won_all = all(verdicts)
