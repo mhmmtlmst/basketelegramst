@@ -44,9 +44,9 @@ def qualifies_80_plus(sel: ScoredSelection) -> bool:
     if code in {"IY1", "IY2"}:
         return edge >= 3.5 and prob >= 0.75
     if code == "ALT":
-        return edge >= 6.0 and prob >= 0.78
+        return edge >= 5.0 and prob >= 0.74
     if code == "UST":
-        return edge >= 0.0 and prob >= 0.50
+        return edge >= 5.5 and prob >= 0.75
     return False
 
 
@@ -167,7 +167,7 @@ def evaluate_all_markets(
         diff_tot = abs(total - line_tot)
         tot_code = "UST" if total >= line_tot else "ALT"
     else:
-        blended_line = (total * 0.50) + (prior_total * 0.50)
+        blended_line = (total * 0.55) + (prior_total * 0.45)
         line_tot = _round_half(blended_line)
         diff_tot = abs(total - line_tot)
         tot_code = "UST" if total >= line_tot else "ALT"
