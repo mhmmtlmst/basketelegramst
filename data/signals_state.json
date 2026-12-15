@@ -150,12 +150,15 @@
           "line": 4.5,
           "model_prob": 0.7907,
           "score": 79,
-          "edge": 9.3
+          "edge": 9.3,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN",
-        "stake_pct": 2.0
+        "result": "LOST",
+        "stake_pct": 2.0,
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "110-99"
       }
     },
     "NBA_401910106|MS1": {
@@ -174,11 +177,14 @@
           "line": null,
           "model_prob": 0.8124,
           "score": 79,
-          "edge": 10.2
+          "edge": 10.2,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "133-101"
       }
     },
     "NBA_401910107|MS1": {
@@ -197,12 +203,15 @@
           "line": null,
           "model_prob": 0.9315,
           "score": 94,
-          "edge": 17.1
+          "edge": 17.1,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN",
-        "stake_pct": 2.0
+        "result": "WON",
+        "stake_pct": 2.0,
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "134-103"
       }
     },
     "NBA_401910108|HMS2": {
@@ -221,12 +230,15 @@
           "line": 4.5,
           "model_prob": 0.7931,
           "score": 81,
-          "edge": 9.4
+          "edge": 9.4,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN",
-        "stake_pct": 2.0
+        "result": "WON",
+        "stake_pct": 2.0,
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "120-125"
       }
     },
     "NBA_401910109|MS1": {
@@ -245,11 +257,14 @@
           "line": null,
           "model_prob": 0.878,
           "score": 90,
-          "edge": 13.4
+          "edge": 13.4,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "119-104"
       }
     },
     "NBA_401910111|MS1": {
@@ -268,12 +283,15 @@
           "line": null,
           "model_prob": 0.9218,
           "score": 97,
-          "edge": 16.3
+          "edge": 16.3,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN",
-        "stake_pct": 2.0
+        "result": "LOST",
+        "stake_pct": 2.0,
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "107-113"
       }
     },
     "NBA_401910114|MS1": {
@@ -292,11 +310,14 @@
           "line": null,
           "model_prob": 0.9083,
           "score": 93,
-          "edge": 15.3
+          "edge": 15.3,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "111-103"
       }
     },
     "EL_ESPN_161|UST": {
@@ -400,7 +421,8 @@
           "line": null,
           "model_prob": 0.9125,
           "score": 92,
-          "edge": 15.6
+          "edge": 15.6,
+          "won": true
         },
         {
           "market_code": "IY",
@@ -408,11 +430,14 @@
           "line": null,
           "model_prob": 0.8247,
           "score": 82,
-          "edge": 7.3
+          "edge": 7.3,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "134-103"
       }
     },
     "NBA_401910108|MS2": {
@@ -431,11 +456,14 @@
           "line": null,
           "model_prob": 0.8077,
           "score": 79,
-          "edge": 10.0
+          "edge": 10.0,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-15T07:28:03.294738+00:00",
+        "final_score": "120-125"
       }
     },
     "NBA_401910115|MS2": {
@@ -475,17 +503,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9139,
-          "score": 92,
-          "edge": 15.7
+          "model_prob": 0.9641,
+          "score": 98,
+          "edge": 20.7
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.828,
-          "score": 83,
-          "edge": 7.4
+          "model_prob": 0.8803,
+          "score": 88,
+          "edge": 9.2
         }
       ],
       "tracking": {
@@ -506,9 +534,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9338,
-          "score": 96,
-          "edge": 17.3
+          "model_prob": 0.948,
+          "score": 95,
+          "edge": 18.7
         }
       ],
       "tracking": {
@@ -552,17 +580,109 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9452,
-          "score": 95,
-          "edge": 18.4
+          "model_prob": 0.9462,
+          "score": 96,
+          "edge": 18.5
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8469,
-          "score": 85,
-          "edge": 8.0
+          "model_prob": 0.828,
+          "score": 83,
+          "edge": 7.4
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_170|MS1": {
+      "match_id": "EL_ESPN_170",
+      "league": "EUROLEAGUE",
+      "home_name": "Panathinaikos AKTOR Athens",
+      "away_name": "Crvena Zvezda Meridianbet Belgrade",
+      "start_time_utc": "2026-12-16T20:15:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "last_sent_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8735,
+          "score": 90,
+          "edge": 11.2
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910120|MS1": {
+      "match_id": "NBA_401910120",
+      "league": "NBA",
+      "home_name": "Indiana Pacers",
+      "away_name": "Golden State Warriors",
+      "start_time_utc": "2026-12-17T00:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "last_sent_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8005,
+          "score": 79,
+          "edge": 9.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910123|MS2": {
+      "match_id": "NBA_401910123",
+      "league": "NBA",
+      "home_name": "Toronto Raptors",
+      "away_name": "San Antonio Spurs",
+      "start_time_utc": "2026-12-17T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "last_sent_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.7831,
+          "score": 79,
+          "edge": 9.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910130|MS1": {
+      "match_id": "NBA_401910130",
+      "league": "NBA",
+      "home_name": "Indiana Pacers",
+      "away_name": "Portland Trail Blazers",
+      "start_time_utc": "2026-12-18T00:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "last_sent_at_utc": "2026-12-15T07:28:03.294738+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8262,
+          "score": 79,
+          "edge": 10.8
         }
       ],
       "tracking": {
@@ -571,36 +691,36 @@
     }
   },
   "stats": {
-    "won": 1,
-    "lost": 1,
-    "settled": 2,
-    "win_rate_pct": 50.0,
+    "won": 6,
+    "lost": 3,
+    "settled": 9,
+    "win_rate_pct": 66.7,
     "selection_stats": {
-      "won": 2,
-      "lost": 1,
-      "settled": 3,
-      "win_rate_pct": 66.7
+      "won": 8,
+      "lost": 3,
+      "settled": 11,
+      "win_rate_pct": 72.7
     },
     "by_confidence": {
       "90_plus": {
-        "won": 0,
-        "lost": 1,
-        "settled": 1,
-        "win_rate_pct": 0.0
+        "won": 3,
+        "lost": 2,
+        "settled": 5,
+        "win_rate_pct": 60.0
       },
       "80_plus": {
-        "won": 1,
-        "lost": 1,
-        "settled": 2,
-        "win_rate_pct": 50.0
+        "won": 4,
+        "lost": 2,
+        "settled": 6,
+        "win_rate_pct": 66.7
       },
       "70_plus": {
-        "won": 1,
-        "lost": 1,
-        "settled": 2,
-        "win_rate_pct": 50.0
+        "won": 6,
+        "lost": 3,
+        "settled": 9,
+        "win_rate_pct": 66.7
       }
     }
   },
-  "last_run_utc": "2026-12-14T13:47:50.139978+00:00"
+  "last_run_utc": "2026-12-15T07:28:03.294738+00:00"
 }
