@@ -683,9 +683,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8262,
-          "score": 79,
-          "edge": 10.8
+          "model_prob": 0.8832,
+          "score": 93,
+          "edge": 13.7
         }
       ],
       "tracking": {
@@ -987,5 +987,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-16T05:12:03.561061+00:00"
+  "last_run_utc": "2026-12-16T16:16:13.095051+00:00"
 }
