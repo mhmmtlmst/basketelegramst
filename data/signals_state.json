@@ -953,6 +953,83 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "EL_ESPN_180|MS1": {
+      "match_id": "EL_ESPN_180",
+      "league": "EUROLEAGUE",
+      "home_name": "Olympiacos Piraeus",
+      "away_name": "Partizan Mozzart Bet Belgrade",
+      "start_time_utc": "2026-12-18T19:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "last_sent_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8287,
+          "score": 79,
+          "edge": 9.3
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_175|MS1_UST": {
+      "match_id": "EL_ESPN_175",
+      "league": "EUROLEAGUE",
+      "home_name": "Crvena Zvezda Meridianbet Belgrade",
+      "away_name": "Besiktas Fuzul Istanbul",
+      "start_time_utc": "2026-12-18T20:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "last_sent_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9142,
+          "score": 92,
+          "edge": 13.4
+        },
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 173.5,
+          "model_prob": 0.8271,
+          "score": 83,
+          "edge": 9.9
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_178|UST": {
+      "match_id": "EL_ESPN_178",
+      "league": "EUROLEAGUE",
+      "home_name": "FC Barcelona",
+      "away_name": "Virtus Bologna",
+      "start_time_utc": "2026-12-18T20:45:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "last_sent_at_utc": "2026-12-16T23:13:01.991951+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 171.5,
+          "model_prob": 0.7963,
+          "score": 80,
+          "edge": 8.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
@@ -987,5 +1064,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-16T16:16:13.095051+00:00"
+  "last_run_utc": "2026-12-16T23:13:01.991951+00:00"
 }
