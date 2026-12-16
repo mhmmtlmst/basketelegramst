@@ -482,11 +482,14 @@
           "line": null,
           "model_prob": 0.8745,
           "score": 87,
-          "edge": 13.2
+          "edge": 13.2,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-16T05:12:03.561061+00:00",
+        "final_score": "113-117"
       }
     },
     "NBA_401910117|MS1_IY1": {
@@ -688,18 +691,280 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "EL_ESPN_171|UST": {
+      "match_id": "EL_ESPN_171",
+      "league": "EUROLEAGUE",
+      "home_name": "Hapoel IBI Tel Aviv",
+      "away_name": "Zalgiris Kaunas",
+      "start_time_utc": "2026-12-17T19:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 173.5,
+          "model_prob": 0.832,
+          "score": 83,
+          "edge": 10.1
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_173|MS1_IY1": {
+      "match_id": "EL_ESPN_173",
+      "league": "EUROLEAGUE",
+      "home_name": "Fenerbahce Tarfin Istanbul",
+      "away_name": "Maccabi Rapyd Tel Aviv",
+      "start_time_utc": "2026-12-17T20:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9529,
+          "score": 96,
+          "edge": 16.4
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.816,
+          "score": 82,
+          "edge": 6.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_172|MS2_UST": {
+      "match_id": "EL_ESPN_172",
+      "league": "EUROLEAGUE",
+      "home_name": "LDLC ASVEL Villeurbanne",
+      "away_name": "Dubai Basketball",
+      "start_time_utc": "2026-12-17T20:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8915,
+          "score": 92,
+          "edge": 12.1
+        },
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 174.0,
+          "model_prob": 0.839,
+          "score": 84,
+          "edge": 10.4
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_174|UST": {
+      "match_id": "EL_ESPN_174",
+      "league": "EUROLEAGUE",
+      "home_name": "Real Madrid",
+      "away_name": "Valencia Basket",
+      "start_time_utc": "2026-12-17T20:45:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 175.0,
+          "model_prob": 0.8612,
+          "score": 86,
+          "edge": 11.4
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910121|MS1_IY1": {
+      "match_id": "NBA_401910121",
+      "league": "NBA",
+      "home_name": "Orlando Magic",
+      "away_name": "Cleveland Cavaliers",
+      "start_time_utc": "2026-12-17T00:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9799,
+          "score": 100,
+          "edge": 23.6
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8042,
+          "score": 80,
+          "edge": 6.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910136|MS1_IY1": {
+      "match_id": "NBA_401910136",
+      "league": "NBA",
+      "home_name": "Boston Celtics",
+      "away_name": "Utah Jazz",
+      "start_time_utc": "2026-12-19T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8866,
+          "score": 91,
+          "edge": 13.9
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8407,
+          "score": 84,
+          "edge": 7.8
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910138|MS1": {
+      "match_id": "NBA_401910138",
+      "league": "NBA",
+      "home_name": "Detroit Pistons",
+      "away_name": "Cleveland Cavaliers",
+      "start_time_utc": "2026-12-19T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8815,
+          "score": 91,
+          "edge": 13.6
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910134|MS1": {
+      "match_id": "NBA_401910134",
+      "league": "NBA",
+      "home_name": "Miami Heat",
+      "away_name": "LA Clippers",
+      "start_time_utc": "2026-12-19T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9054,
+          "score": 89,
+          "edge": 15.1
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910143|MS1": {
+      "match_id": "NBA_401910143",
+      "league": "NBA",
+      "home_name": "New Orleans Pelicans",
+      "away_name": "Sacramento Kings",
+      "start_time_utc": "2026-12-19T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.7956,
+          "score": 79,
+          "edge": 9.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910144|MS1": {
+      "match_id": "NBA_401910144",
+      "league": "NBA",
+      "home_name": "San Antonio Spurs",
+      "away_name": "Chicago Bulls",
+      "start_time_utc": "2026-12-19T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "last_sent_at_utc": "2026-12-16T05:12:03.561061+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.7907,
+          "score": 79,
+          "edge": 9.3
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
-    "won": 6,
+    "won": 7,
     "lost": 3,
-    "settled": 9,
-    "win_rate_pct": 66.7,
+    "settled": 10,
+    "win_rate_pct": 70.0,
     "selection_stats": {
-      "won": 8,
+      "won": 9,
       "lost": 3,
-      "settled": 11,
-      "win_rate_pct": 72.7
+      "settled": 12,
+      "win_rate_pct": 75.0
     },
     "by_confidence": {
       "90_plus": {
@@ -709,18 +974,18 @@
         "win_rate_pct": 60.0
       },
       "80_plus": {
-        "won": 4,
+        "won": 5,
         "lost": 2,
-        "settled": 6,
-        "win_rate_pct": 66.7
+        "settled": 7,
+        "win_rate_pct": 71.4
       },
       "70_plus": {
-        "won": 6,
+        "won": 7,
         "lost": 3,
-        "settled": 9,
-        "win_rate_pct": 66.7
+        "settled": 10,
+        "win_rate_pct": 70.0
       }
     }
   },
-  "last_run_utc": "2026-12-15T11:19:28.257308+00:00"
+  "last_run_utc": "2026-12-16T05:12:03.561061+00:00"
 }
