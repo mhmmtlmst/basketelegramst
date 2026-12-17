@@ -508,7 +508,8 @@
           "line": null,
           "model_prob": 0.9641,
           "score": 98,
-          "edge": 20.7
+          "edge": 20.7,
+          "won": true
         },
         {
           "market_code": "IY",
@@ -516,11 +517,14 @@
           "line": null,
           "model_prob": 0.8803,
           "score": 88,
-          "edge": 9.2
+          "edge": 9.2,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "119-114"
       }
     },
     "NBA_401910121|MS1": {
@@ -539,11 +543,14 @@
           "line": null,
           "model_prob": 0.948,
           "score": 95,
-          "edge": 18.7
+          "edge": 18.7,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "112-130"
       }
     },
     "NBA_401910127|MS1": {
@@ -562,11 +569,14 @@
           "line": null,
           "model_prob": 0.9111,
           "score": 94,
-          "edge": 15.5
+          "edge": 15.5,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "113-102"
       }
     },
     "NBA_401910128|MS1_IY1": {
@@ -639,11 +649,14 @@
           "line": null,
           "model_prob": 0.8005,
           "score": 79,
-          "edge": 9.7
+          "edge": 9.7,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "129-106"
       }
     },
     "NBA_401910123|MS2": {
@@ -662,11 +675,14 @@
           "line": null,
           "model_prob": 0.7831,
           "score": 79,
-          "edge": 9.0
+          "edge": 9.0,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "93-106"
       }
     },
     "NBA_401910130|MS1": {
@@ -816,7 +832,8 @@
           "line": null,
           "model_prob": 0.9799,
           "score": 100,
-          "edge": 23.6
+          "edge": 23.6,
+          "won": false
         },
         {
           "market_code": "IY",
@@ -824,11 +841,14 @@
           "line": null,
           "model_prob": 0.8042,
           "score": 80,
-          "edge": 6.7
+          "edge": 6.7,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-17T03:28:27.346798+00:00",
+        "final_score": "112-130"
       }
     },
     "NBA_401910136|MS1_IY1": {
@@ -845,17 +865,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8866,
-          "score": 91,
-          "edge": 13.9
+          "model_prob": 0.8963,
+          "score": 92,
+          "edge": 14.5
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8407,
-          "score": 84,
-          "edge": 7.8
+          "model_prob": 0.8344,
+          "score": 83,
+          "edge": 7.6
         }
       ],
       "tracking": {
@@ -899,9 +919,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9054,
-          "score": 89,
-          "edge": 15.1
+          "model_prob": 0.9558,
+          "score": 98,
+          "edge": 19.6
         }
       ],
       "tracking": {
@@ -1030,39 +1050,70 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "NBA_401910143|MS1_IY1": {
+      "match_id": "NBA_401910143",
+      "league": "NBA",
+      "home_name": "New Orleans Pelicans",
+      "away_name": "Sacramento Kings",
+      "start_time_utc": "2026-12-19T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-17T03:28:27.346798+00:00",
+      "last_sent_at_utc": "2026-12-17T03:28:27.346798+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8536,
+          "score": 88,
+          "edge": 12.1
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8042,
+          "score": 80,
+          "edge": 6.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
-    "won": 7,
-    "lost": 3,
-    "settled": 10,
-    "win_rate_pct": 70.0,
+    "won": 11,
+    "lost": 4,
+    "settled": 15,
+    "win_rate_pct": 73.3,
     "selection_stats": {
-      "won": 9,
-      "lost": 3,
-      "settled": 12,
-      "win_rate_pct": 75.0
+      "won": 14,
+      "lost": 5,
+      "settled": 19,
+      "win_rate_pct": 73.7
     },
     "by_confidence": {
       "90_plus": {
-        "won": 3,
-        "lost": 2,
-        "settled": 5,
-        "win_rate_pct": 60.0
+        "won": 5,
+        "lost": 3,
+        "settled": 8,
+        "win_rate_pct": 62.5
       },
       "80_plus": {
-        "won": 5,
-        "lost": 2,
-        "settled": 7,
-        "win_rate_pct": 71.4
-      },
-      "70_plus": {
         "won": 7,
         "lost": 3,
         "settled": 10,
         "win_rate_pct": 70.0
+      },
+      "70_plus": {
+        "won": 11,
+        "lost": 4,
+        "settled": 15,
+        "win_rate_pct": 73.3
       }
     }
   },
-  "last_run_utc": "2026-12-16T23:13:01.991951+00:00"
+  "last_run_utc": "2026-12-17T03:28:27.346798+00:00"
 }
