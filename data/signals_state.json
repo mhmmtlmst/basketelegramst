@@ -1131,6 +1131,106 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "NBA_401910151|MS1": {
+      "match_id": "NBA_401910151",
+      "league": "NBA",
+      "home_name": "Memphis Grizzlies",
+      "away_name": "Phoenix Suns",
+      "start_time_utc": "2026-12-20T21:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "last_sent_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.7981,
+          "score": 79,
+          "edge": 9.6
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910153|MS1_IY1": {
+      "match_id": "NBA_401910153",
+      "league": "NBA",
+      "home_name": "Miami Heat",
+      "away_name": "Sacramento Kings",
+      "start_time_utc": "2026-12-20T23:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "last_sent_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9534,
+          "score": 94,
+          "edge": 19.3
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8902,
+          "score": 89,
+          "edge": 9.6
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910156|MS1": {
+      "match_id": "NBA_401910156",
+      "league": "NBA",
+      "home_name": "Boston Celtics",
+      "away_name": "Detroit Pistons",
+      "start_time_utc": "2026-12-21T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "last_sent_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8516,
+          "score": 88,
+          "edge": 12.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910158|MS2": {
+      "match_id": "NBA_401910158",
+      "league": "NBA",
+      "home_name": "LA Clippers",
+      "away_name": "Indiana Pacers",
+      "start_time_utc": "2026-12-21T03:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "last_sent_at_utc": "2026-12-18T00:56:27.727903+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8634,
+          "score": 89,
+          "edge": 12.6
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
@@ -1165,5 +1265,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-17T21:05:12.741918+00:00"
+  "last_run_utc": "2026-12-18T00:56:27.727903+00:00"
 }
