@@ -1234,6 +1234,83 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "NBA_401910159|MS1": {
+      "match_id": "NBA_401910159",
+      "league": "NBA",
+      "home_name": "Charlotte Hornets",
+      "away_name": "Philadelphia 76ers",
+      "start_time_utc": "2026-12-22T00:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "last_sent_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8239,
+          "score": 79,
+          "edge": 10.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910161|MS1_IY1": {
+      "match_id": "NBA_401910161",
+      "league": "NBA",
+      "home_name": "Orlando Magic",
+      "away_name": "Sacramento Kings",
+      "start_time_utc": "2026-12-22T00:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "last_sent_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.949,
+          "score": 95,
+          "edge": 18.8
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8586,
+          "score": 86,
+          "edge": 8.4
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910166|MS1": {
+      "match_id": "NBA_401910166",
+      "league": "NBA",
+      "home_name": "San Antonio Spurs",
+      "away_name": "Milwaukee Bucks",
+      "start_time_utc": "2026-12-22T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "last_sent_at_utc": "2026-12-19T01:34:39.330600+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.9605,
+          "score": 99,
+          "edge": 20.2
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
@@ -1268,5 +1345,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-18T18:19:51.598842+00:00"
+  "last_run_utc": "2026-12-19T01:34:39.330600+00:00"
 }
