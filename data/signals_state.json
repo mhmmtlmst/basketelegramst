@@ -874,7 +874,8 @@
           "line": null,
           "model_prob": 0.8963,
           "score": 92,
-          "edge": 14.5
+          "edge": 14.5,
+          "won": true
         },
         {
           "market_code": "IY",
@@ -882,11 +883,14 @@
           "line": null,
           "model_prob": 0.8344,
           "score": 83,
-          "edge": 7.6
+          "edge": 7.6,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "144-129"
       }
     },
     "NBA_401910138|MS1": {
@@ -905,11 +909,14 @@
           "line": null,
           "model_prob": 0.8815,
           "score": 91,
-          "edge": 13.6
+          "edge": 13.6,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "118-109"
       }
     },
     "NBA_401910134|MS1": {
@@ -928,11 +935,14 @@
           "line": null,
           "model_prob": 0.9205,
           "score": 92,
-          "edge": 16.2
+          "edge": 16.2,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "117-106"
       }
     },
     "NBA_401910143|MS1": {
@@ -951,11 +961,14 @@
           "line": null,
           "model_prob": 0.7956,
           "score": 79,
-          "edge": 9.5
+          "edge": 9.5,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "112-123"
       }
     },
     "NBA_401910144|MS1": {
@@ -974,11 +987,14 @@
           "line": null,
           "model_prob": 0.7907,
           "score": 79,
-          "edge": 9.3
+          "edge": 9.3,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "107-111"
       }
     },
     "EL_ESPN_180|MS1": {
@@ -1074,7 +1090,8 @@
           "line": null,
           "model_prob": 0.8536,
           "score": 88,
-          "edge": 12.1
+          "edge": 12.1,
+          "won": false
         },
         {
           "market_code": "IY",
@@ -1082,11 +1099,14 @@
           "line": null,
           "model_prob": 0.8042,
           "score": 80,
-          "edge": 6.7
+          "edge": 6.7,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "112-123"
       }
     },
     "NBA_401910141|MS2": {
@@ -1105,11 +1125,14 @@
           "line": null,
           "model_prob": 0.7856,
           "score": 79,
-          "edge": 9.1
+          "edge": 9.1,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "113-119"
       }
     },
     "NBA_401910143|IY1": {
@@ -1128,11 +1151,14 @@
           "line": null,
           "model_prob": 0.7971,
           "score": 80,
-          "edge": 6.5
+          "edge": 6.5,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-19T07:43:04.752278+00:00",
+        "final_score": "112-123"
       }
     },
     "NBA_401910151|MS1": {
@@ -1173,16 +1199,16 @@
           "selection_code": "MS1",
           "line": null,
           "model_prob": 0.9534,
-          "score": 94,
+          "score": 95,
           "edge": 19.3
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8902,
+          "model_prob": 0.8926,
           "score": 89,
-          "edge": 9.6
+          "edge": 9.7
         }
       ],
       "tracking": {
@@ -1203,9 +1229,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8516,
-          "score": 88,
-          "edge": 12.0
+          "model_prob": 0.8148,
+          "score": 79,
+          "edge": 10.3
         }
       ],
       "tracking": {
@@ -1226,9 +1252,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8194,
-          "score": 79,
-          "edge": 10.5
+          "model_prob": 0.8832,
+          "score": 93,
+          "edge": 13.7
         }
       ],
       "tracking": {
@@ -1249,9 +1275,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8239,
-          "score": 79,
-          "edge": 10.7
+          "model_prob": 0.8516,
+          "score": 88,
+          "edge": 12.0
         }
       ],
       "tracking": {
@@ -1272,17 +1298,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.949,
-          "score": 95,
-          "edge": 18.8
+          "model_prob": 0.9054,
+          "score": 89,
+          "edge": 15.1
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8586,
-          "score": 86,
-          "edge": 8.4
+          "model_prob": 0.828,
+          "score": 83,
+          "edge": 7.4
         }
       ],
       "tracking": {
@@ -1303,9 +1329,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9605,
-          "score": 99,
-          "edge": 20.2
+          "model_prob": 0.936,
+          "score": 94,
+          "edge": 17.5
         }
       ],
       "tracking": {
@@ -1314,36 +1340,36 @@
     }
   },
   "stats": {
-    "won": 12,
-    "lost": 5,
-    "settled": 17,
-    "win_rate_pct": 70.6,
+    "won": 16,
+    "lost": 7,
+    "settled": 23,
+    "win_rate_pct": 69.6,
     "selection_stats": {
-      "won": 16,
-      "lost": 6,
-      "settled": 22,
-      "win_rate_pct": 72.7
+      "won": 21,
+      "lost": 8,
+      "settled": 29,
+      "win_rate_pct": 72.4
     },
     "by_confidence": {
       "90_plus": {
-        "won": 6,
+        "won": 9,
         "lost": 4,
-        "settled": 10,
-        "win_rate_pct": 60.0
+        "settled": 13,
+        "win_rate_pct": 69.2
       },
       "80_plus": {
-        "won": 8,
-        "lost": 4,
-        "settled": 12,
-        "win_rate_pct": 66.7
+        "won": 11,
+        "lost": 5,
+        "settled": 16,
+        "win_rate_pct": 68.8
       },
       "70_plus": {
-        "won": 12,
-        "lost": 5,
-        "settled": 17,
-        "win_rate_pct": 70.6
+        "won": 16,
+        "lost": 7,
+        "settled": 23,
+        "win_rate_pct": 69.6
       }
     }
   },
-  "last_run_utc": "2026-12-19T01:34:39.330600+00:00"
+  "last_run_utc": "2026-12-19T07:43:04.752278+00:00"
 }
