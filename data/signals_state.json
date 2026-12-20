@@ -1275,9 +1275,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8516,
-          "score": 88,
-          "edge": 12.0
+          "model_prob": 0.8005,
+          "score": 79,
+          "edge": 9.7
         }
       ],
       "tracking": {
@@ -1298,17 +1298,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.9054,
-          "score": 89,
-          "edge": 15.1
+          "model_prob": 0.8899,
+          "score": 88,
+          "edge": 14.1
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.828,
-          "score": 83,
-          "edge": 7.4
+          "model_prob": 0.8042,
+          "score": 80,
+          "edge": 6.7
         }
       ],
       "tracking": {
@@ -1332,6 +1332,29 @@
           "model_prob": 0.936,
           "score": 94,
           "edge": 17.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910171|MS2": {
+      "match_id": "NBA_401910171",
+      "league": "NBA",
+      "home_name": "Golden State Warriors",
+      "away_name": "Dallas Mavericks",
+      "start_time_utc": "2026-12-23T03:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-20T06:02:01.754640+00:00",
+      "last_sent_at_utc": "2026-12-20T06:02:01.754640+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.7956,
+          "score": 79,
+          "edge": 9.5
         }
       ],
       "tracking": {
@@ -1371,5 +1394,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-20T00:41:40.360229+00:00"
+  "last_run_utc": "2026-12-20T06:02:01.754640+00:00"
 }
