@@ -1360,6 +1360,98 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "EL_ESPN_181|MS2": {
+      "match_id": "EL_ESPN_181",
+      "league": "EUROLEAGUE",
+      "home_name": "Besiktas Fuzul Istanbul",
+      "away_name": "Fenerbahce Tarfin Istanbul",
+      "start_time_utc": "2026-12-22T18:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "last_sent_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.9371,
+          "score": 96,
+          "edge": 15.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_184|MS2": {
+      "match_id": "EL_ESPN_184",
+      "league": "EUROLEAGUE",
+      "home_name": "FC Bayern Munich",
+      "away_name": "Olympiacos Piraeus",
+      "start_time_utc": "2026-12-22T20:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "last_sent_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.922,
+          "score": 93,
+          "edge": 13.9
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_183|UST": {
+      "match_id": "EL_ESPN_183",
+      "league": "EUROLEAGUE",
+      "home_name": "LDLC ASVEL Villeurbanne",
+      "away_name": "FC Barcelona",
+      "start_time_utc": "2026-12-22T20:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "last_sent_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 173.0,
+          "model_prob": 0.832,
+          "score": 83,
+          "edge": 10.1
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_185|UST": {
+      "match_id": "EL_ESPN_185",
+      "league": "EUROLEAGUE",
+      "home_name": "Virtus Bologna",
+      "away_name": "Real Madrid",
+      "start_time_utc": "2026-12-22T20:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "last_sent_at_utc": "2026-12-20T21:24:43.389392+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 179.0,
+          "model_prob": 0.9234,
+          "score": 92,
+          "edge": 15.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
@@ -1394,5 +1486,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-20T17:40:15.159025+00:00"
+  "last_run_utc": "2026-12-20T21:24:43.389392+00:00"
 }
