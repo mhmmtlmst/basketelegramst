@@ -1203,7 +1203,8 @@
           "line": null,
           "model_prob": 0.9534,
           "score": 95,
-          "edge": 19.3
+          "edge": 19.3,
+          "won": true
         },
         {
           "market_code": "IY",
@@ -1211,11 +1212,14 @@
           "line": null,
           "model_prob": 0.8926,
           "score": 89,
-          "edge": 9.7
+          "edge": 9.7,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-21T07:04:58.407112+00:00",
+        "final_score": "119-107"
       }
     },
     "NBA_401910156|MS1": {
@@ -1234,11 +1238,14 @@
           "line": null,
           "model_prob": 0.8148,
           "score": 79,
-          "edge": 10.3
+          "edge": 10.3,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-21T07:04:58.407112+00:00",
+        "final_score": "118-115"
       }
     },
     "NBA_401910158|MS2": {
@@ -1257,11 +1264,14 @@
           "line": null,
           "model_prob": 0.8832,
           "score": 93,
-          "edge": 13.7
+          "edge": 13.7,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-21T07:04:58.407112+00:00",
+        "final_score": "124-132"
       }
     },
     "NBA_401910159|MS1": {
@@ -1301,17 +1311,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8899,
-          "score": 88,
-          "edge": 14.1
+          "model_prob": 0.9422,
+          "score": 96,
+          "edge": 18.1
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8042,
-          "score": 80,
-          "edge": 6.7
+          "model_prob": 0.8344,
+          "score": 83,
+          "edge": 7.6
         }
       ],
       "tracking": {
@@ -1332,9 +1342,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.936,
-          "score": 94,
-          "edge": 17.5
+          "model_prob": 0.9542,
+          "score": 97,
+          "edge": 19.4
         }
       ],
       "tracking": {
@@ -1355,9 +1365,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.7956,
+          "model_prob": 0.8053,
           "score": 79,
-          "edge": 9.5
+          "edge": 9.9
         }
       ],
       "tracking": {
@@ -1501,9 +1511,9 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.7907,
+          "model_prob": 0.8262,
           "score": 79,
-          "edge": 9.3
+          "edge": 10.8
         }
       ],
       "tracking": {
@@ -1547,9 +1557,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8194,
+          "model_prob": 0.8328,
           "score": 79,
-          "edge": 10.5
+          "edge": 11.1
         }
       ],
       "tracking": {
@@ -1593,9 +1603,55 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8727,
+          "model_prob": 0.8709,
           "score": 89,
-          "edge": 13.1
+          "edge": 13.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910168|MS2": {
+      "match_id": "NBA_401910168",
+      "league": "NBA",
+      "home_name": "LA Clippers",
+      "away_name": "Denver Nuggets",
+      "start_time_utc": "2026-12-22T03:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T07:04:58.407112+00:00",
+      "last_sent_at_utc": "2026-12-21T07:04:58.407112+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.7981,
+          "score": 79,
+          "edge": 9.6
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910175|MS1": {
+      "match_id": "NBA_401910175",
+      "league": "NBA",
+      "home_name": "Boston Celtics",
+      "away_name": "Portland Trail Blazers",
+      "start_time_utc": "2026-12-24T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T07:04:58.407112+00:00",
+      "last_sent_at_utc": "2026-12-21T07:04:58.407112+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8455,
+          "score": 79,
+          "edge": 11.7
         }
       ],
       "tracking": {
@@ -1604,36 +1660,36 @@
     }
   },
   "stats": {
-    "won": 16,
+    "won": 19,
     "lost": 8,
-    "settled": 24,
-    "win_rate_pct": 66.7,
+    "settled": 27,
+    "win_rate_pct": 70.4,
     "selection_stats": {
-      "won": 21,
+      "won": 25,
       "lost": 9,
-      "settled": 30,
-      "win_rate_pct": 70.0
+      "settled": 34,
+      "win_rate_pct": 73.5
     },
     "by_confidence": {
       "90_plus": {
-        "won": 9,
+        "won": 11,
         "lost": 4,
-        "settled": 13,
-        "win_rate_pct": 69.2
+        "settled": 15,
+        "win_rate_pct": 73.3
       },
       "80_plus": {
-        "won": 11,
+        "won": 13,
         "lost": 5,
-        "settled": 16,
-        "win_rate_pct": 68.8
+        "settled": 18,
+        "win_rate_pct": 72.2
       },
       "70_plus": {
-        "won": 16,
+        "won": 19,
         "lost": 8,
-        "settled": 24,
-        "win_rate_pct": 66.7
+        "settled": 27,
+        "win_rate_pct": 70.4
       }
     }
   },
-  "last_run_utc": "2026-12-21T00:39:33.263337+00:00"
+  "last_run_utc": "2026-12-21T07:04:58.407112+00:00"
 }
