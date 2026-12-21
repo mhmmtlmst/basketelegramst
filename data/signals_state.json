@@ -1177,11 +1177,14 @@
           "line": null,
           "model_prob": 0.7981,
           "score": 79,
-          "edge": 9.6
+          "edge": 9.6,
+          "won": false
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "LOST",
+        "settled_at_utc": "2026-12-21T00:39:33.263337+00:00",
+        "final_score": "96-105"
       }
     },
     "NBA_401910153|MS1_IY1": {
@@ -1452,18 +1455,164 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "NBA_401910175|MS1_IY1": {
+      "match_id": "NBA_401910175",
+      "league": "NBA",
+      "home_name": "Boston Celtics",
+      "away_name": "Portland Trail Blazers",
+      "start_time_utc": "2026-12-24T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8883,
+          "score": 91,
+          "edge": 14.0
+        },
+        {
+          "market_code": "IY",
+          "selection_code": "IY1",
+          "line": null,
+          "model_prob": 0.8077,
+          "score": 81,
+          "edge": 6.8
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910178|MS1": {
+      "match_id": "NBA_401910178",
+      "league": "NBA",
+      "home_name": "New York Knicks",
+      "away_name": "Utah Jazz",
+      "start_time_utc": "2026-12-24T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.7907,
+          "score": 79,
+          "edge": 9.3
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910179|MS2": {
+      "match_id": "NBA_401910179",
+      "league": "NBA",
+      "home_name": "Philadelphia 76ers",
+      "away_name": "Houston Rockets",
+      "start_time_utc": "2026-12-24T00:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8306,
+          "score": 79,
+          "edge": 11.0
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910181|MS2": {
+      "match_id": "NBA_401910181",
+      "league": "NBA",
+      "home_name": "Milwaukee Bucks",
+      "away_name": "Minnesota Timberwolves",
+      "start_time_utc": "2026-12-24T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8194,
+          "score": 79,
+          "edge": 10.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910184|MS1": {
+      "match_id": "NBA_401910184",
+      "league": "NBA",
+      "home_name": "Los Angeles Lakers",
+      "away_name": "Denver Nuggets",
+      "start_time_utc": "2026-12-24T03:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS1",
+          "line": null,
+          "model_prob": 0.8194,
+          "score": 79,
+          "edge": 10.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910185|MS2": {
+      "match_id": "NBA_401910185",
+      "league": "NBA",
+      "home_name": "Sacramento Kings",
+      "away_name": "Dallas Mavericks",
+      "start_time_utc": "2026-12-24T03:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "last_sent_at_utc": "2026-12-21T00:39:33.263337+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.8727,
+          "score": 89,
+          "edge": 13.1
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
     "won": 16,
-    "lost": 7,
-    "settled": 23,
-    "win_rate_pct": 69.6,
+    "lost": 8,
+    "settled": 24,
+    "win_rate_pct": 66.7,
     "selection_stats": {
       "won": 21,
-      "lost": 8,
-      "settled": 29,
-      "win_rate_pct": 72.4
+      "lost": 9,
+      "settled": 30,
+      "win_rate_pct": 70.0
     },
     "by_confidence": {
       "90_plus": {
@@ -1480,11 +1629,11 @@
       },
       "70_plus": {
         "won": 16,
-        "lost": 7,
-        "settled": 23,
-        "win_rate_pct": 69.6
+        "lost": 8,
+        "settled": 24,
+        "win_rate_pct": 66.7
       }
     }
   },
-  "last_run_utc": "2026-12-20T21:24:43.389392+00:00"
+  "last_run_utc": "2026-12-21T00:39:33.263337+00:00"
 }
