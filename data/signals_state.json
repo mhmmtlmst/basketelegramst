@@ -1657,6 +1657,52 @@
       "tracking": {
         "result": "OPEN"
       }
+    },
+    "EL_ESPN_188|UST": {
+      "match_id": "EL_ESPN_188",
+      "league": "EUROLEAGUE",
+      "home_name": "Zalgiris Kaunas",
+      "away_name": "Valencia Basket",
+      "start_time_utc": "2026-12-23T19:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T23:46:27.123300+00:00",
+      "last_sent_at_utc": "2026-12-21T23:46:27.123300+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 180.0,
+          "model_prob": 0.9326,
+          "score": 93,
+          "edge": 15.7
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "EL_ESPN_186|UST": {
+      "match_id": "EL_ESPN_186",
+      "league": "EUROLEAGUE",
+      "home_name": "Crvena Zvezda Meridianbet Belgrade",
+      "away_name": "Kosner Baskonia Vitoria-Gasteiz",
+      "start_time_utc": "2026-12-23T20:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-21T23:46:27.123300+00:00",
+      "last_sent_at_utc": "2026-12-21T23:46:27.123300+00:00",
+      "selections": [
+        {
+          "market_code": "ALT_UST",
+          "selection_code": "UST",
+          "line": 173.0,
+          "model_prob": 0.8343,
+          "score": 83,
+          "edge": 10.2
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
     }
   },
   "stats": {
@@ -1691,5 +1737,5 @@
       }
     }
   },
-  "last_run_utc": "2026-12-21T17:07:24.714034+00:00"
+  "last_run_utc": "2026-12-21T23:46:27.123300+00:00"
 }
