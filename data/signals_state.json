@@ -1290,11 +1290,14 @@
           "line": null,
           "model_prob": 0.8005,
           "score": 79,
-          "edge": 9.7
+          "edge": 9.7,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-22T06:29:35.377285+00:00",
+        "final_score": "107-96"
       }
     },
     "NBA_401910161|MS1_IY1": {
@@ -1313,7 +1316,8 @@
           "line": null,
           "model_prob": 0.9422,
           "score": 96,
-          "edge": 18.1
+          "edge": 18.1,
+          "won": true
         },
         {
           "market_code": "IY",
@@ -1321,11 +1325,14 @@
           "line": null,
           "model_prob": 0.8344,
           "score": 83,
-          "edge": 7.6
+          "edge": 7.6,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-22T06:29:35.377285+00:00",
+        "final_score": "136-103"
       }
     },
     "NBA_401910166|MS1": {
@@ -1344,11 +1351,14 @@
           "line": null,
           "model_prob": 0.9542,
           "score": 97,
-          "edge": 19.4
+          "edge": 19.4,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-22T06:29:35.377285+00:00",
+        "final_score": "118-103"
       }
     },
     "NBA_401910171|MS2": {
@@ -1480,17 +1490,17 @@
           "market_code": "MS",
           "selection_code": "MS1",
           "line": null,
-          "model_prob": 0.8883,
-          "score": 91,
-          "edge": 14.0
+          "model_prob": 0.8745,
+          "score": 90,
+          "edge": 13.2
         },
         {
           "market_code": "IY",
           "selection_code": "IY1",
           "line": null,
-          "model_prob": 0.8077,
-          "score": 81,
-          "edge": 6.8
+          "model_prob": 0.8042,
+          "score": 80,
+          "edge": 6.7
         }
       ],
       "tracking": {
@@ -1534,9 +1544,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8306,
-          "score": 79,
-          "edge": 11.0
+          "model_prob": 0.8883,
+          "score": 93,
+          "edge": 14.0
         }
       ],
       "tracking": {
@@ -1557,9 +1567,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8328,
+          "model_prob": 0.7981,
           "score": 79,
-          "edge": 11.1
+          "edge": 9.6
         }
       ],
       "tracking": {
@@ -1603,9 +1613,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.8709,
-          "score": 89,
-          "edge": 13.0
+          "model_prob": 0.9432,
+          "score": 99,
+          "edge": 18.2
         }
       ],
       "tracking": {
@@ -1628,11 +1638,14 @@
           "line": null,
           "model_prob": 0.7981,
           "score": 79,
-          "edge": 9.6
+          "edge": 9.6,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-22T06:29:35.377285+00:00",
+        "final_score": "88-126"
       }
     },
     "NBA_401910175|MS1": {
@@ -1703,39 +1716,85 @@
       "tracking": {
         "result": "OPEN"
       }
-    }
-  },
-  "stats": {
-    "won": 19,
-    "lost": 8,
-    "settled": 27,
-    "win_rate_pct": 70.4,
-    "selection_stats": {
-      "won": 25,
-      "lost": 9,
-      "settled": 34,
-      "win_rate_pct": 73.5
     },
-    "by_confidence": {
-      "90_plus": {
-        "won": 11,
-        "lost": 4,
-        "settled": 15,
-        "win_rate_pct": 73.3
-      },
-      "80_plus": {
-        "won": 13,
-        "lost": 5,
-        "settled": 18,
-        "win_rate_pct": 72.2
-      },
-      "70_plus": {
-        "won": 19,
-        "lost": 8,
-        "settled": 27,
-        "win_rate_pct": 70.4
+    "NBA_401910182|MS2": {
+      "match_id": "NBA_401910182",
+      "league": "NBA",
+      "home_name": "New Orleans Pelicans",
+      "away_name": "Oklahoma City Thunder",
+      "start_time_utc": "2026-12-24T01:00:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-22T06:29:35.377285+00:00",
+      "last_sent_at_utc": "2026-12-22T06:29:35.377285+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.7956,
+          "score": 79,
+          "edge": 9.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
+      }
+    },
+    "NBA_401910186|MS2": {
+      "match_id": "NBA_401910186",
+      "league": "NBA",
+      "home_name": "LA Clippers",
+      "away_name": "Golden State Warriors",
+      "start_time_utc": "2026-12-24T03:30:00+00:00",
+      "target_window": "PRE_GAME",
+      "created_at_utc": "2026-12-22T06:29:35.377285+00:00",
+      "last_sent_at_utc": "2026-12-22T06:29:35.377285+00:00",
+      "selections": [
+        {
+          "market_code": "MS",
+          "selection_code": "MS2",
+          "line": null,
+          "model_prob": 0.7956,
+          "score": 79,
+          "edge": 9.5
+        }
+      ],
+      "tracking": {
+        "result": "OPEN"
       }
     }
   },
-  "last_run_utc": "2026-12-21T23:46:27.123300+00:00"
+  "stats": {
+    "won": 23,
+    "lost": 8,
+    "settled": 31,
+    "win_rate_pct": 74.2,
+    "selection_stats": {
+      "won": 30,
+      "lost": 9,
+      "settled": 39,
+      "win_rate_pct": 76.9
+    },
+    "by_confidence": {
+      "90_plus": {
+        "won": 13,
+        "lost": 4,
+        "settled": 17,
+        "win_rate_pct": 76.5
+      },
+      "80_plus": {
+        "won": 15,
+        "lost": 5,
+        "settled": 20,
+        "win_rate_pct": 75.0
+      },
+      "70_plus": {
+        "won": 23,
+        "lost": 8,
+        "settled": 31,
+        "win_rate_pct": 74.2
+      }
+    }
+  },
+  "last_run_utc": "2026-12-22T06:29:35.377285+00:00"
 }
