@@ -1377,11 +1377,14 @@
           "line": null,
           "model_prob": 0.8053,
           "score": 79,
-          "edge": 9.9
+          "edge": 9.9,
+          "won": true
         }
       ],
       "tracking": {
-        "result": "OPEN"
+        "result": "WON",
+        "settled_at_utc": "2026-12-23T07:46:17.325050+00:00",
+        "final_score": "118-128"
       }
     },
     "EL_ESPN_181|MS2": {
@@ -1613,9 +1616,9 @@
           "market_code": "MS",
           "selection_code": "MS2",
           "line": null,
-          "model_prob": 0.9432,
-          "score": 99,
-          "edge": 18.2
+          "model_prob": 0.8328,
+          "score": 79,
+          "edge": 11.1
         }
       ],
       "tracking": {
@@ -1788,15 +1791,15 @@
     }
   },
   "stats": {
-    "won": 23,
+    "won": 24,
     "lost": 8,
-    "settled": 31,
-    "win_rate_pct": 74.2,
+    "settled": 32,
+    "win_rate_pct": 75.0,
     "selection_stats": {
-      "won": 30,
+      "won": 31,
       "lost": 9,
-      "settled": 39,
-      "win_rate_pct": 76.9
+      "settled": 40,
+      "win_rate_pct": 77.5
     },
     "by_confidence": {
       "90_plus": {
@@ -1812,12 +1815,12 @@
         "win_rate_pct": 75.0
       },
       "70_plus": {
-        "won": 23,
+        "won": 24,
         "lost": 8,
-        "settled": 31,
-        "win_rate_pct": 74.2
+        "settled": 32,
+        "win_rate_pct": 75.0
       }
     }
   },
-  "last_run_utc": "2026-12-23T01:13:41.669771+00:00"
+  "last_run_utc": "2026-12-23T07:46:17.325050+00:00"
 }
